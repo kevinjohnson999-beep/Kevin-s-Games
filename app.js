@@ -1,6 +1,9 @@
 const colors = ["#1f6b4d", "#315f9f", "#a5463c", "#8a5d18"];
+const club = typeof GamesClub === "undefined" ? null : GamesClub;
 const accountStorageKey = "kevins-games-players";
+const rememberDuration = 30 * 24 * 60 * 60 * 1000;
 const savedGameStorageKey = "kevins-games-dominoes-current";
+const friendSavePrefix = "kevins-games-dominoes-table:";
 const pipMap = {
   0: [],
   1: ["c5"],
@@ -21,6 +24,10 @@ const state = {
   round: 1,
   target: 100,
   started: false,
+  computerGame: false,
+  roundPending: false,
+  roundResult: null,
+  lastPlay: null,
   blockedPasses: 0,
   needsHandoff: false,
   privacyMode: true,
@@ -35,9 +42,25 @@ const state = {
     lastVersion: 0,
     syncing: false,
     applyingRemote: false,
+    joining: false,
     pollTimer: null,
   },
 };
+
+let computerTimer = null;
+let dealTimer = null;
+let reviewedResultId = null;
+let displayedResultId = null;
+let showScoringEnds = false;
+let boardLayoutCache = null;
+let renderedRack = null;
+let opponentMove = null;
+let tileDrag = null;
+let ignoreDragClick = false;
+let activeFriendKey = savedGameStorageKey;
+let hubTimer = null;
+let hubVisit = 0;
+let deviceLoginId = null;
 
 const els = {
   authScreen: document.querySelector("#authScreen"),
@@ -46,17 +69,34 @@ const els = {
   authPassword: document.querySelector("#authPassword"),
   authEmailRow: document.querySelector("#authEmailRow"),
   authEmail: document.querySelector("#authEmail"),
+  authRemember: document.querySelector("#authRemember"),
   authMessage: document.querySelector("#authMessage"),
   authSubmitBtn: document.querySelector("#authSubmitBtn"),
   gameLobby: document.querySelector("#gameLobby"),
   lobbyPlayer: document.querySelector("#lobbyPlayer"),
+  lobbyNotice: document.querySelector("#lobbyNotice"),
   chooseDominoesBtn: document.querySelector("#chooseDominoesBtn"),
+  shelfComputerBtn: document.querySelector("#shelfComputerBtn"),
   showAppQrBtn: document.querySelector("#showAppQrBtn"),
   gameHub: document.querySelector("#gameHub"),
   selectedGameName: document.querySelector("#selectedGameName"),
   openGamesList: document.querySelector("#openGamesList"),
+  hubStatus: document.querySelector("#hubStatus"),
   continueGameBtn: document.querySelector("#continueGameBtn"),
   startNewGameBtn: document.querySelector("#startNewGameBtn"),
+  computerGameBtn: document.querySelector("#computerGameBtn"),
+  cancelSetupBtn: document.querySelector("#cancelSetupBtn"),
+  leaveComputerBtn: document.querySelector("#leaveComputerBtn"),
+  tableDetailsBtn: document.querySelector("#tableDetailsBtn"),
+  tableDialog: document.querySelector("#tableDialog"),
+  tableRound: document.querySelector("#tableRound"),
+  tableRoster: document.querySelector("#tableRoster"),
+  tableStock: document.querySelector("#tableStock"),
+  tableEnds: document.querySelector("#tableEnds"),
+  tableRoomSlot: document.querySelector("#tableRoomSlot"),
+  roomPanel: document.querySelector("#roomPanel"),
+  scoresPanel: document.querySelector("#scoresPanel"),
+  tableLeaveBtn: document.querySelector("#tableLeaveBtn"),
   backToShelfBtn: document.querySelector("#backToShelfBtn"),
   signOutBtn: document.querySelector("#signOutBtn"),
   appShell: document.querySelector("#appShell"),
@@ -80,13 +120,26 @@ const els = {
   openEnds: document.querySelector("#openEnds"),
   boardScoreTotal: document.querySelector("#boardScoreTotal"),
   boardScoreHint: document.querySelector("#boardScoreHint"),
+  scoreToggle: document.querySelector("#scoreToggle"),
+  scoreEquation: document.querySelector("#scoreEquation"),
   board: document.querySelector("#board"),
+  boardArt: document.querySelector("#boardArt"),
+  boardActions: document.querySelector("#boardActions"),
+  boardWrap: document.querySelector(".board-wrap"),
+  lastPlayLine: document.querySelector("#lastPlayLine"),
+  spinnerChoice: document.querySelector("#spinnerChoice"),
+  spinnerQuestion: document.querySelector("#spinnerQuestion"),
+  spinnerOptions: document.querySelector("#spinnerOptions"),
+  boardTargets: document.querySelector("#boardTargets"),
   emptyBoard: document.querySelector("#emptyBoard"),
+  openingHint: document.querySelector("#openingHint"),
   hand: document.querySelector("#hand"),
   currentPlayer: document.querySelector("#currentPlayer"),
   turnKicker: document.querySelector("#turnKicker"),
   drawBtn: document.querySelector("#drawBtn"),
+  drawStock: document.querySelector("#drawStock"),
   passBtn: document.querySelector("#passBtn"),
+  nextRoundBtn: document.querySelector("#nextRoundBtn"),
   leftEndBtn: document.querySelector("#leftEndBtn"),
   rightEndBtn: document.querySelector("#rightEndBtn"),
   topEndBtn: document.querySelector("#topEndBtn"),
@@ -103,6 +156,16 @@ const els = {
   acceptChallengeBtn: document.querySelector("#acceptChallengeBtn"),
   rematchOverlay: document.querySelector("#rematchOverlay"),
   rematchTitle: document.querySelector("#rematchTitle"),
+  resultRound: document.querySelector("#resultRound"),
+  resultDetails: document.querySelector("#resultDetails"),
+  resultPlayRow: document.querySelector("#resultPlayRow"),
+  resultPlay: document.querySelector("#resultPlay"),
+  resultBonusRow: document.querySelector("#resultBonusRow"),
+  resultBonusLabel: document.querySelector("#resultBonusLabel"),
+  resultBonus: document.querySelector("#resultBonus"),
+  resultAdded: document.querySelector("#resultAdded"),
+  resultScore: document.querySelector("#resultScore"),
+  resultHands: document.querySelector("#resultHands"),
   newSetupBtn: document.querySelector("#newSetupBtn"),
   rematchBtn: document.querySelector("#rematchBtn"),
   qrOverlay: document.querySelector("#qrOverlay"),
@@ -110,51 +173,39 @@ const els = {
   qrTitle: document.querySelector("#qrTitle"),
   qrCode: document.querySelector("#qrCode"),
   qrLink: document.querySelector("#qrLink"),
+  qrStatus: document.querySelector("#qrStatus"),
+  shareLinkBtn: document.querySelector("#shareLinkBtn"),
   closeQrBtn: document.querySelector("#closeQrBtn"),
 };
 
 function makeEmptyBoard() {
-  return {
-    spinner: null,
-    left: [],
-    right: [],
-    top: [],
-    bottom: [],
-  };
+  return TableRules.makeEmptyBoard();
 }
 
 function makeDeck() {
-  const deck = [];
-  for (let left = 0; left <= 6; left += 1) {
-    for (let right = left; right <= 6; right += 1) {
-      deck.push({ id: `${left}-${right}`, left, right });
-    }
-  }
-  return shuffle(deck);
+  return TableRules.makeDeck();
 }
 
 function shuffle(items) {
-  const array = [...items];
-  for (let index = array.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [array[index], array[swapIndex]] = [array[swapIndex], array[index]];
-  }
-  return array;
+  return TableRules.shuffle(items);
 }
 
-function readAccounts() {
+function readAccounts(onReadError = {}) {
   try {
-    return JSON.parse(localStorage.getItem(accountStorageKey)) || {};
+    const accounts = JSON.parse(localStorage.getItem(accountStorageKey));
+    return accounts && typeof accounts === "object" && !Array.isArray(accounts) ? accounts : {};
   } catch (error) {
-    return {};
+    return onReadError;
   }
 }
 
 function writeAccounts(accounts) {
   try {
     localStorage.setItem(accountStorageKey, JSON.stringify(accounts));
+    return true;
   } catch (error) {
     // Local accounts are a convenience for this device; the game can still run without storage.
+    return false;
   }
 }
 
@@ -170,7 +221,66 @@ function normalizeEmail(email) {
   return email.trim().toLowerCase();
 }
 
-function authenticateAppPlayer() {
+function newDeviceLogin() {
+  try {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    const id = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    return { id, expiresAt: Date.now() + rememberDuration };
+  } catch {
+    return null;
+  }
+}
+
+function clearDeviceLogins(accounts, onlyId = null) {
+  let changed = false;
+  for (const account of Object.values(accounts)) {
+    if (account?.deviceLogin && (onlyId === null || account.deviceLogin.id === onlyId)) {
+      delete account.deviceLogin;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function rememberedAccount() {
+  const now = Date.now();
+  const matches = Object.entries(readAccounts()).filter(([key, account]) => {
+    const login = account?.deviceLogin;
+    return typeof account?.name === "string" && key !== "" && accountKey(normalizeName(account.name)) === key
+      && (account.verifier?.hash || (typeof account.password === "string" && account.password.length > 0))
+      && typeof login?.id === "string" && /^[0-9a-f]{32}$/.test(login.id)
+      && Number.isSafeInteger(login.expiresAt) && login.expiresAt > now && login.expiresAt <= now + rememberDuration;
+  });
+  return matches.length === 1 ? matches[0][1] : null;
+}
+
+function enterGameShelf(account, loginId = null) {
+  deviceLoginId = loginId;
+  state.sessionPlayer = { name: account.name, email: account.email || "" };
+  els.authPassword.value = "";
+  els.authMessage.textContent = "";
+  showLobby();
+}
+
+async function deviceVerifier(password, salt) {
+  if (!globalThis.crypto?.subtle) throw Error("Open the game over HTTPS or on localhost to use a device password.");
+  const hex = bytes => Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+  salt ||= hex(crypto.getRandomValues(new Uint8Array(16)));
+  const key = await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:new Uint8Array(salt.match(/../g).map(s=>parseInt(s,16))),iterations:600000,hash:"SHA-256"},key,256);
+  return {salt,hash:hex(new Uint8Array(bits))};
+}
+
+async function deviceMatches(account,password) {
+  if (!account?.verifier) return !!account && typeof account.password==="string" && account.password===password;
+  return (await deviceVerifier(password,account.verifier.salt)).hash===account.verifier.hash;
+}
+
+async function authenticateAppPlayer() {
+  if (club?.enabled) return club.signin();
+  if (els.authSubmitBtn.disabled) return;
+  els.authSubmitBtn.disabled=true;
+  try {
   const accounts = readAccounts();
   const mode = els.authMode.value;
   const name = normalizeName(els.authName.value);
@@ -193,35 +303,68 @@ function authenticateAppPlayer() {
       els.authMessage.textContent = "Recovery email needs an @ sign.";
       return;
     }
-    accounts[key] = { name, password, email };
-    writeAccounts(accounts);
+    accounts[key] = { name, verifier:await deviceVerifier(password), email };
   } else {
     if (!accounts[key]) {
       els.authMessage.textContent = `${name} does not have an account yet. Sign up first.`;
       return;
     }
-    if (accounts[key].password !== password) {
+    if (!await deviceMatches(accounts[key], password)) {
       els.authMessage.textContent = "Password does not match.";
       els.authPassword.select();
       return;
     }
   }
 
-  state.sessionPlayer = { ...(accounts[key] || { name, password, email }) };
-  els.authPassword.value = "";
-  els.authMessage.textContent = "";
-  showLobby();
+  // Only a successful sign-in can replace the device's remembered account.
+  const legacy = typeof accounts[key].password==="string";
+  if (legacy) {
+    accounts[key].verifier=await deviceVerifier(password);
+    delete accounts[key].password;
+  }
+  const cleared = clearDeviceLogins(accounts);
+  const login = els.authRemember.checked ? newDeviceLogin() : null;
+  if (login) accounts[key].deviceLogin = login;
+  const mustWrite = mode === "signup" || legacy || cleared || login !== null;
+  const saved = !mustWrite || writeAccounts(accounts);
+  if (!saved && mode==="signup") { els.authMessage.textContent="This browser could not save your device account."; return; }
+  enterGameShelf(accounts[key], saved ? login?.id : null);
+  if (cleared && !saved) {
+    els.lobbyNotice.textContent = "Signed in for now. This browser couldn't change the previous saved sign-in.";
+  } else if (els.authRemember.checked && !deviceLoginId) {
+    els.lobbyNotice.textContent = "Signed in for now. This browser couldn't remember you.";
+  }
+  } catch(error) { els.authMessage.textContent=error.message || "Couldn't open this device account."; }
+  finally { els.authSubmitBtn.disabled=false; }
 }
 
 function syncAuthMode() {
   const isSignup = els.authMode.value === "signup";
   els.authEmailRow.classList.toggle("hidden", !isSignup);
+  els.authPassword.autocomplete = isSignup ? "new-password" : "current-password";
   els.authSubmitBtn.textContent = isSignup ? "Create account" : "Sign in";
+  club?.paintAuth();
 }
 
 function showAuth() {
+  stopHubUpdates();
+  if (state.sessionPlayer) clearTable();
+  els.hand.innerHTML="";
+  els.playersList.innerHTML="";
+  els.tableRoster.innerHTML="";
+  els.lastPlayLine.textContent="";
+  renderedRack=null;
+  deviceLoginId = null;
   state.sessionPlayer = null;
   state.gameChosen = false;
+  els.authMode.value = "signin";
+  els.authName.value = "";
+  els.authPassword.value = "";
+  els.authEmail.value = "";
+  els.authRemember.checked = false;
+  els.authMessage.textContent = "";
+  els.lobbyNotice.textContent = "";
+  if (els.qrOverlay.open) els.qrOverlay.close();
   els.authScreen.classList.remove("hidden");
   els.gameLobby.classList.add("hidden");
   els.gameHub.classList.add("hidden");
@@ -229,13 +372,34 @@ function showAuth() {
   syncAuthMode();
 }
 
+function signOut() {
+  if (club?.user) return club.signout();
+  const accounts = deviceLoginId ? readAccounts(null) : null;
+  const failed = deviceLoginId && (!accounts || (clearDeviceLogins(accounts, deviceLoginId) && !writeAccounts(accounts)));
+  showAuth();
+  if (failed) els.authMessage.textContent = "Signed out of this tab. This browser couldn't clear the saved sign-in.";
+}
+
+function checkDeviceLogin() {
+  if (deviceLoginId && rememberedAccount()?.deviceLogin.id !== deviceLoginId) showAuth();
+}
+
+function openPlatform() {
+  if (club?.init()) return;
+  const account = rememberedAccount();
+  if (account) enterGameShelf(account, account.deviceLogin.id);
+  else showAuth();
+}
+
 function showLobby() {
+  stopHubUpdates();
   state.gameChosen = false;
   els.authScreen.classList.add("hidden");
   els.gameLobby.classList.remove("hidden");
   els.gameHub.classList.add("hidden");
   els.appShell.classList.add("hidden");
   els.lobbyPlayer.textContent = state.sessionPlayer ? `Signed in as ${state.sessionPlayer.name}` : "Signed in";
+  els.lobbyNotice.textContent = "";
   renderLobby();
 }
 
@@ -244,30 +408,71 @@ function chooseDominoes() {
   els.gameLobby.classList.add("hidden");
   els.gameHub.classList.remove("hidden");
   els.appShell.classList.add("hidden");
-  renderGameHub();
+  openGameList();
 }
 
 function renderLobby() {
   renderGameHub();
 }
 
-function showNewGameSetup() {
+function showNewGameSetup(computerGame = false) {
+  stopHubUpdates();
+  setComputerMode(computerGame);
   state.gameChosen = true;
+  els.gameLobby.classList.add("hidden");
   els.gameHub.classList.add("hidden");
   els.appShell.classList.remove("hidden");
   renderSignedInSeat();
   els.playerCredentials.innerHTML = "";
+  club?.setup();
   configureOnlineControls();
   render("Set the table size and start a new Dominoes game.");
 }
 
+function openComputerMatch() {
+  if (club?.user) return club.computer();
+  const key = computerSaveKey();
+  if (readSavedGame(key)) continueSavedGame(key);
+  else showNewGameSetup(true);
+}
+
+function openGamesForPlayer() {
+  if (!state.sessionPlayer) return [];
+  const viewer = accountKey(state.sessionPlayer.name);
+  const keys = new Set([savedGameStorageKey, computerSaveKey()]);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(friendSavePrefix)) keys.add(key);
+    }
+  } catch { /* Storage is optional for local play. */ }
+  const games = [];
+  for (const key of keys) {
+    const saved = readSavedGame(key);
+    if (!saved?.players?.length || saved.started === false) continue;
+    const seat = saved.players.findIndex(p => p.name && accountKey(p.name) === viewer);
+    if (seat < 0) continue;
+    const current = saved.current ?? 0;
+    const theirName = saved.players[current]?.name;
+    const mine = !saved.roundPending && seat === current;
+    const status = saved.roundPending ? "Next round" : mine ? "Your turn"
+      : !theirName || /^Open seat \d+$/.test(theirName) ? "Waiting for a player" : `Waiting for ${theirName}`;
+    games.push({ key, saved, seat, mine, status });
+  }
+  return games.sort((a, b) => Number(b.mine) - Number(a.mine)
+    || (b.saved.savedAt || 0) - (a.saved.savedAt || 0) || a.key.localeCompare(b.key));
+}
+
 function renderGameHub() {
-  const saved = readSavedGame();
+  if (club?.user) return club.dashboard();
+  const games = openGamesForPlayer();
+  const focused = document.activeElement?.dataset?.gameKey;
   els.selectedGameName.textContent = "Dominoes";
   els.openGamesList.innerHTML = "";
-  els.continueGameBtn.disabled = !saved;
+  els.continueGameBtn.disabled = !games.length;
+  els.continueGameBtn.classList.toggle("hidden", games.length !== 1);
 
-  if (!saved?.players?.length) {
+  if (!games.length) {
     const empty = document.createElement("div");
     empty.className = "open-game empty";
     empty.innerHTML = "<strong>No open Dominoes games</strong><span>Start a new game when you are ready.</span>";
@@ -275,18 +480,98 @@ function renderGameHub() {
     return;
   }
 
-  const opponents = saved.players
-    .map((player) => player.name)
-    .filter((name) => name !== state.sessionPlayer?.name);
-  const row = document.createElement("button");
-  row.type = "button";
-  row.className = "open-game";
-  row.innerHTML = `
-    <strong>${opponents.length ? opponents.join(", ") : "Dominoes table"}</strong>
-    <span>Round ${saved.round || 1} · ${saved.players.length} players</span>
-  `;
-  row.addEventListener("click", continueSavedGame);
-  els.openGamesList.append(row);
+  for (const { key, saved, seat, mine, status } of games) {
+    const opponents = saved.players.filter((_, i) => i !== seat).map(p => p.name);
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "open-game" + (mine ? " my-turn" : "");
+    row.dataset.gameKey = key;
+    const title = document.createElement("strong");
+    title.textContent = opponents.join(", ") || "Dominoes table";
+    const detail = document.createElement("span");
+    detail.textContent = `Round ${saved.round || 1} · ${saved.players.length} players`;
+    const turn = document.createElement("small");
+    turn.className = "turn-label";
+    turn.textContent = status;
+    row.append(title, turn, detail);
+    row.addEventListener("click", () => continueSavedGame(key));
+    els.openGamesList.append(row);
+    if (key === focused) row.focus({ preventScroll: true });
+  }
+}
+
+function stopHubUpdates() {
+  hubVisit++;
+  if (hubTimer !== null) window.clearTimeout(hubTimer);
+  hubTimer = null;
+}
+
+async function readRoom(code) {
+  const response = await fetch(roomEndpoint(code), { cache: "no-store" });
+  if (!response.ok) throw Error("Room unavailable");
+  return response.json();
+}
+
+function openGameList() {
+  stopHubUpdates();
+  els.hubStatus.textContent = "";
+  renderGameHub();
+  if (club?.user) return club.refresh();
+  if (!onlineReady() || !openGamesForPlayer().some(g => g.saved.onlineRoomCode)) return;
+  const visit = hubVisit;
+  async function refresh() {
+    let changed = false, offline = false;
+    await Promise.all(openGamesForPlayer().filter(g => g.saved.onlineRoomCode).map(async ({ key, saved }) => {
+      try {
+        const record = await readRoom(saved.onlineRoomCode);
+        if (visit !== hubVisit || !record?.game || record.version <= (saved.roomVersion || 0)) return;
+        const latest = readSavedGame(key);
+        if (!latest || latest.savedAt !== saved.savedAt) return;
+        if (record.game.started) {
+          localStorage.setItem(key, JSON.stringify({ ...saved, ...record.game, savedAt: record.version, roomVersion: record.version }));
+        } else if (record.game.rematchAvailable) localStorage.removeItem(key);
+        changed = true;
+      } catch { offline = true; }
+    }));
+    if (visit !== hubVisit) return;
+    if (changed) renderGameHub();
+    els.hubStatus.textContent = offline ? "Offline. Showing last known turns." : "";
+    if (openGamesForPlayer().some(g => g.saved.onlineRoomCode)) hubTimer = window.setTimeout(refresh, 7500);
+  }
+  return refresh();
+}
+
+async function resumeRoom({ key, saved }) {
+  if (!onlineReady()) {
+    els.hubStatus.textContent = "Online rooms are not connected on this device.";
+    return;
+  }
+  const visit = hubVisit;
+  try {
+    const record = await readRoom(saved.onlineRoomCode);
+    if (visit !== hubVisit) return;
+    if (!record?.game?.started) {
+      if (record?.game?.rematchAvailable) localStorage.removeItem(key);
+      renderGameHub();
+      els.hubStatus.textContent = "This table is no longer in play.";
+      return;
+    }
+    stopHubUpdates();
+    stopTableTimers();
+    setComputerMode(false);
+    setOnlineRoom(saved.onlineRoomCode);
+    state.online.lastVersion = record.version;
+    applyRemoteGame(record.game);
+  } catch {
+    if (visit === hubVisit) els.hubStatus.textContent = "Couldn't reach this table. Reconnect and try again.";
+  }
+}
+
+function setComputerMode(enabled) {
+  state.computerGame = enabled;
+  els.appShell.classList.toggle("computer-table", enabled);
+  els.newGameBtn.textContent = enabled ? "Start computer match" : "Start new game";
+  if (enabled && state.online.roomCode) setOnlineRoom("");
 }
 
 function onlineDatabaseURL() {
@@ -294,7 +579,7 @@ function onlineDatabaseURL() {
 }
 
 function onlineReady() {
-  return Boolean(onlineDatabaseURL());
+  return !club?.user && Boolean(onlineDatabaseURL());
 }
 
 function roomEndpoint(roomCode = state.online.roomCode) {
@@ -315,7 +600,15 @@ function setOnlineStatus(message) {
 }
 
 function configureOnlineControls() {
+  if (club?.user) {
+    els.appShell.classList.toggle("offline-table", !club.match);
+    els.copyOnlineLinkBtn.disabled = !club.match;
+    els.showInviteQrBtn.disabled = !club.match;
+    setOnlineStatus(club.match ? "Connected" : "Private table");
+    return;
+  }
   const ready = onlineReady();
+  els.appShell.classList.toggle("offline-table", !ready);
   els.createOnlineRoomBtn.disabled = !ready;
   els.joinOnlineRoomBtn.disabled = !ready;
   els.copyOnlineLinkBtn.disabled = !ready || !state.online.roomCode;
@@ -333,219 +626,86 @@ function normalizeRoomCode(value) {
   return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 }
 
-function inviteURL() {
-  const url = new URL(window.location.href);
-  url.searchParams.set("room", state.online.roomCode);
-  return url.toString();
-}
-
 function appURL() {
-  if (typeof URL === "undefined") return window.location.href || "";
-  const url = new URL(window.location.href || "http://localhost/");
+  const published = "https://kevinjohnson999-beep.github.io/Kevin-s-Games/";
+  const url = new URL(window.location.href || published);
+  const localOnly = /^(?:127\.|0\.0\.0\.0$|\[::1\]$|\[::\]$)/.test(url.hostname)
+    || /(^|\.)localhost\.?$/.test(url.hostname);
+  if (!["http:", "https:"].includes(url.protocol) || localOnly) return published;
+  url.username = "";
+  url.password = "";
   url.search = "";
   url.hash = "";
-  return url.toString();
+  return url.href;
 }
 
-function shareURL() {
-  return state.online.roomCode && typeof URL !== "undefined" ? inviteURL() : appURL();
+function inviteURL() {
+  const url = new URL(appURL());
+  url.searchParams.set(club?.match ? "table" : "room", state.online.roomCode);
+  return url.href;
 }
 
-function showQRCode(title, kicker, value) {
+function showQRCode(title, kicker, url) {
   els.qrKicker.textContent = kicker;
   els.qrTitle.textContent = title;
-  els.qrLink.textContent = value;
-  const svg = qrSvg(value);
-  if (svg) {
-    els.qrCode.innerHTML = svg;
-  } else {
-    els.qrCode.innerHTML = '<div class="message">This link is too long for the built-in QR code.</div>';
-  }
-  els.qrOverlay.classList.remove("hidden");
+  els.qrLink.value = url;
+  const svg = typeof DominoQR === "undefined" ? "" : qrSvg(url);
+  els.qrCode.innerHTML = svg;
+  els.qrCode.hidden = !svg;
+  els.qrStatus.textContent = svg ? "" : "Use the link to share this page.";
+  els.shareLinkBtn.textContent = globalThis.navigator?.share ? "Share link" : "Copy link";
+  if (!els.qrOverlay.open) els.qrOverlay.showModal();
 }
 
 function showAppQRCode() {
-  showQRCode("Scan to get Kevin's Games", "App QR", shareURL());
+  showQRCode("Scan to get Kevin's Games", "App QR", appURL());
 }
 
 function showInviteQRCode() {
-  if (!state.online.roomCode) {
-    showQRCode("Scan to get Kevin's Games", "App QR", appURL());
-    return;
-  }
+  if (club?.match) return showQRCode("Scan to open this table", "Table QR", inviteURL());
+  if (!state.online.roomCode) return showAppQRCode();
   showQRCode(`Scan to join ${state.online.roomCode}`, "Invite QR", inviteURL());
 }
 
-function qrSvg(text) {
-  const data = new TextEncoder().encode(text);
-  const version = 4;
-  const size = 21 + 4 * (version - 1);
-  const dataCodewords = 80;
-  const ecCodewords = 20;
-  const capacityBits = dataCodewords * 8;
-  const bits = [];
-  const append = (value, length) => {
-    for (let index = length - 1; index >= 0; index -= 1) {
-      bits.push((value >> index) & 1);
-    }
-  };
-  append(0b0100, 4);
-  append(data.length, 8);
-  data.forEach((byte) => append(byte, 8));
-  if (bits.length > capacityBits - 4) return "";
-  for (let index = 0; index < 4 && bits.length < capacityBits; index += 1) bits.push(0);
-  while (bits.length % 8) bits.push(0);
-  const codewords = [];
-  for (let index = 0; index < bits.length; index += 8) {
-    let byte = 0;
-    for (let offset = 0; offset < 8; offset += 1) byte = (byte << 1) | bits[index + offset];
-    codewords.push(byte);
-  }
-  const pad = [0xec, 0x11];
-  while (codewords.length < dataCodewords) codewords.push(pad[codewords.length % 2]);
-  const allCodewords = [...codewords, ...reedSolomonRemainder(codewords, ecCodewords)];
-  const stream = [];
-  allCodewords.forEach((byte) => {
-    for (let bit = 7; bit >= 0; bit -= 1) stream.push((byte >> bit) & 1);
-  });
-
-  const modules = Array.from({ length: size }, () => Array(size).fill(false));
-  const reserved = Array.from({ length: size }, () => Array(size).fill(false));
-  const setModule = (row, col, value, reserve = true) => {
-    if (row < 0 || col < 0 || row >= size || col >= size) return;
-    modules[row][col] = Boolean(value);
-    if (reserve) reserved[row][col] = true;
-  };
-  const addFinder = (row, col) => {
-    for (let y = -1; y <= 7; y += 1) {
-      for (let x = -1; x <= 7; x += 1) {
-        const yy = row + y;
-        const xx = col + x;
-        if (yy < 0 || xx < 0 || yy >= size || xx >= size) continue;
-        const dark = y >= 0 && y <= 6 && x >= 0 && x <= 6
-          && (y === 0 || y === 6 || x === 0 || x === 6 || (y >= 2 && y <= 4 && x >= 2 && x <= 4));
-        setModule(yy, xx, dark);
-      }
-    }
-  };
-  const addAlignment = (row, col) => {
-    for (let y = -2; y <= 2; y += 1) {
-      for (let x = -2; x <= 2; x += 1) {
-        setModule(row + y, col + x, Math.max(Math.abs(x), Math.abs(y)) !== 1);
-      }
-    }
-  };
-
-  addFinder(0, 0);
-  addFinder(0, size - 7);
-  addFinder(size - 7, 0);
-  for (let index = 8; index < size - 8; index += 1) {
-    setModule(6, index, index % 2 === 0);
-    setModule(index, 6, index % 2 === 0);
-  }
-  addAlignment(26, 26);
-  setModule(size - 8, 8, true);
-  for (let index = 0; index < 9; index += 1) {
-    if (index !== 6) {
-      reserved[8][index] = true;
-      reserved[index][8] = true;
+async function shareDisplayedLink() {
+  const url = els.qrLink.value;
+  const nav = globalThis.navigator;
+  if (nav?.share) {
+    try {
+      await nav.share({ title: els.qrTitle.textContent, url });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
     }
   }
-  for (let index = 0; index < 8; index += 1) {
-    reserved[8][size - 1 - index] = true;
-    reserved[size - 1 - index][8] = true;
-  }
-
-  let streamIndex = 0;
-  let upward = true;
-  for (let col = size - 1; col > 0; col -= 2) {
-    if (col === 6) col -= 1;
-    for (let step = 0; step < size; step += 1) {
-      const row = upward ? size - 1 - step : step;
-      for (const currentCol of [col, col - 1]) {
-        if (reserved[row][currentCol]) continue;
-        let bit = stream[streamIndex] || 0;
-        if ((row + currentCol) % 2 === 0) bit ^= 1;
-        modules[row][currentCol] = Boolean(bit);
-        streamIndex += 1;
-      }
+  if (nav?.clipboard?.writeText) {
+    try {
+      await nav.clipboard.writeText(url);
+      els.qrStatus.textContent = "Link copied.";
+      return;
+    } catch {
+      // The system copy menu also works when clipboard access is unavailable.
     }
-    upward = !upward;
   }
-
-  const format = qrFormatBits(0b01, 0);
-  const formatBit = (index) => (format >> index) & 1;
-  for (let index = 0; index < 6; index += 1) setModule(8, index, formatBit(index));
-  setModule(8, 7, formatBit(6));
-  setModule(8, 8, formatBit(7));
-  setModule(7, 8, formatBit(8));
-  for (let index = 9; index < 15; index += 1) setModule(14 - index, 8, formatBit(index));
-  for (let index = 0; index < 8; index += 1) setModule(size - 1 - index, 8, formatBit(index));
-  for (let index = 8; index < 15; index += 1) setModule(8, size - 15 + index, formatBit(index));
-
-  const scale = 8;
-  const quiet = 4;
-  const viewSize = (size + quiet * 2) * scale;
-  const rects = [];
-  modules.forEach((row, y) => {
-    row.forEach((dark, x) => {
-      if (dark) rects.push(`<rect x="${(x + quiet) * scale}" y="${(y + quiet) * scale}" width="${scale}" height="${scale}"/>`);
-    });
-  });
-  return `<svg viewBox="0 0 ${viewSize} ${viewSize}" role="img" aria-label="QR code"><rect width="100%" height="100%" fill="#fffdf8"/><g fill="#17201c">${rects.join("")}</g></svg>`;
+  els.qrLink.focus();
+  els.qrLink.select();
+  els.qrStatus.textContent = "Link selected. Choose Copy to share it.";
 }
 
-function qrGfMultiply(left, right) {
-  let value = 0;
-  while (right) {
-    if (right & 1) value ^= left;
-    left <<= 1;
-    if (left & 0x100) left ^= 0x11d;
-    right >>= 1;
+function qrSvg(url) {
+  // URLs from the URL API are ASCII. Version 40 at medium correction fits 2,331 bytes.
+  if (url.length > 2331) return "";
+  const qr = new DominoQR.Encoder(0, DominoQR.levels.M);
+  qr.addData(url);
+  qr.make();
+  const size = qr.getModuleCount();
+  const runs = [];
+  for (let row = 0; row < size; row += 1) {
+    for (let col = 0; col < size; col += 1) {
+      if (qr.isDark(row, col)) runs.push(`M${col + 4} ${row + 4}h1v1h-1z`);
+    }
   }
-  return value;
-}
-
-function qrGfPower(value, power) {
-  let result = 1;
-  for (let index = 0; index < power; index += 1) result = qrGfMultiply(result, value);
-  return result;
-}
-
-function qrPolynomialMultiply(left, right) {
-  const result = Array(left.length + right.length - 1).fill(0);
-  left.forEach((leftValue, leftIndex) => {
-    right.forEach((rightValue, rightIndex) => {
-      result[leftIndex + rightIndex] ^= qrGfMultiply(leftValue, rightValue);
-    });
-  });
-  return result;
-}
-
-function reedSolomonRemainder(data, degree) {
-  let generator = [1];
-  for (let index = 0; index < degree; index += 1) {
-    generator = qrPolynomialMultiply(generator, [1, qrGfPower(2, index)]);
-  }
-  const remainder = [...data, ...Array(degree).fill(0)];
-  data.forEach((_, index) => {
-    const factor = remainder[index];
-    if (!factor) return;
-    generator.forEach((coefficient, offset) => {
-      remainder[index + offset] ^= qrGfMultiply(coefficient, factor);
-    });
-  });
-  return remainder.slice(-degree);
-}
-
-function qrFormatBits(errorCorrectionBits, mask) {
-  const data = (errorCorrectionBits << 3) | mask;
-  let value = data << 10;
-  const generator = 0x537;
-  for (let index = 14; index >= 10; index -= 1) {
-    if ((value >> index) & 1) value ^= generator << (index - 10);
-  }
-  return ((data << 10) | value) ^ 0x5412;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size + 8} ${size + 8}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="100%" height="100%" fill="white"/><path d="${runs.join("")}" fill="black"/></svg>`;
 }
 
 async function createOnlineRoom() {
@@ -570,12 +730,16 @@ async function joinOnlineRoom() {
     return;
   }
   setOnlineRoom(code);
-  const found = await pullRoomState(true);
-  render(found ? `Joined online room ${code}.` : `Room ${code} is ready for a new game.`);
+  state.online.joining = true;
+  await pullRoomState(true);
 }
 
 function setOnlineRoom(code) {
+  clearOpponentMove();
+  if (state.online.roomCode !== code) reviewedResultId = null;
   state.online.roomCode = code;
+  state.online.joining = false;
+  if (code) activeFriendKey = friendSavePrefix + "room:" + code;
   state.online.lastVersion = 0;
   els.onlineRoomCode.value = code;
   configureOnlineControls();
@@ -583,21 +747,18 @@ function setOnlineRoom(code) {
 }
 
 async function copyOnlineLink() {
-  if (!state.online.roomCode) {
-    render("Create or join a room first.");
-    return;
-  }
-  const link = inviteURL();
-  if (navigator.clipboard) {
-    await navigator.clipboard.writeText(link);
-    render("Invite link copied.");
-  } else {
-    render(link);
+  if (!state.online.roomCode) return;
+  try {
+    await navigator.clipboard.writeText(inviteURL());
+    setOnlineStatus("Invite link copied.");
+  } catch {
+    showInviteQRCode();
   }
 }
 
 function serializeGameState() {
   return {
+    lastPlay: state.lastPlay,
     players: state.players.map((player) => ({
       name: player.name,
       score: player.score,
@@ -607,53 +768,109 @@ function serializeGameState() {
     boneyard: state.boneyard,
     board: state.board,
     current: state.current,
-    selectedId: state.selectedId,
+    selectedId: null,
     openerId: state.openerId,
     round: state.round,
     target: state.target,
     started: state.started,
+    roundPending: state.roundPending,
+    roundResult: state.roundResult,
     blockedPasses: state.blockedPasses,
     privacyMode: false,
     needsHandoff: false,
     rematchAvailable: state.rematchAvailable,
-    lastRoster: state.lastRoster.map((player) => ({
-      name: player.name,
-      email: player.email || "",
-    })),
+    lastRoster: state.lastRoster.map((player) => ({ name: player.name })),
     lastSettings: state.lastSettings,
     roomCode: els.roomCode.textContent,
   };
 }
 
-function applyRemoteGame(game) {
+// A room poll is a snapshot, not necessarily a single turn. Compare public tiles
+// and hand counts so loading a table or catching up never replays old moves.
+function appendedTiles(before, after) {
+  const added = [];
+  if (before.spinner && !sameFaces(before.spinner, after.spinner)) {
+    // A first double can change the center without replacing any played tiles.
+    if (isDouble(before.spinner) || !isDouble(after.spinner)) return null;
+    const ends = openEnds(before);
+    for (const side of ["left", "right"]) {
+      if (ends[side] !== after.spinner.left) continue;
+      const rest = appendedTiles(boardAfterPlay(after.spinner, side, before), after);
+      if (rest) return [{ side: "center", index: -1 }, ...rest];
+    }
+    return null;
+  }
+  if (!before.spinner && after.spinner) added.push({ side: "center", index: -1 });
+  for (const side of tableSides) {
+    const old = before[side], next = after[side];
+    if (next.length < old.length || !old.every((tile, i) => sameFaces(tile, next[i]))) return null;
+    for (let i = old.length; i < next.length; i++) added.push({ side, index: i });
+  }
+  return added;
+}
+
+function observeRoomMove(game, nextBoard, live) {
+  const mine = onlineSeat(), players = game.players || [];
+  const round = game.round || 1;
+  const watching = live && !document.hidden && mine >= 0 && state.players.length === players.length
+    && players.every((p, i) => accountKey(p.name) === accountKey(state.players[i].name))
+    && (round === state.round || (game.roundPending && round === state.round + 1));
+  const added = watching ? appendedTiles(state.board, nextBoard) : null;
+  if (added && sameFaces(state.board.spinner, nextBoard.spinner)) nextBoard.spinner = state.board.spinner;
+  if (added && !added.length) return;
+  clearOpponentMove();
+  if (added?.length !== 1 || !state.started || state.roundPending) return;
+  const lost = players.flatMap((p, i) => (p.hand?.length || 0) < state.players[i].hand.length ? [i] : []);
+  const next = game.current || 0;
+  const previous = game.roundPending || !game.started ? next : (next + players.length - 1) % players.length;
+  // A player can draw and then play between polls, leaving their count unchanged.
+  const seat = lost.length === 1 ? lost[0] : !lost.length && previous === state.current ? previous : -1;
+  if (seat < 0 || seat === mine) return;
+  const { side, index } = added[0];
+  cueOpponentMove(seat, side, index);
+  return playMessage(players[seat], side === "center" ? nextBoard.spinner : nextBoard[side][index], boardScore(nextBoard));
+}
+
+function applyRemoteGame(game, live = false) {
   state.online.applyingRemote = true;
-  state.players = game.players || [];
+  const board = restoreBoard(game.board, live && state.started && state.round === game.round ? state.board : null);
+  const played = observeRoomMove(game, board, live);
+  state.players = (game.players || []).map(p => ({ ...p, hand: p.hand || [] }));
   state.boneyard = game.boneyard || [];
-  state.board = game.board || makeEmptyBoard();
+  state.board = board;
+  state.lastPlay = TableRules.validLastMove(game.lastPlay, board);
   state.current = game.current || 0;
-  state.selectedId = game.selectedId || null;
+  state.selectedId = null;
   state.openerId = game.openerId || null;
   state.round = game.round || 1;
   state.target = game.target || 100;
   state.started = Boolean(game.started);
+  state.roundPending = Boolean(game.roundPending);
   state.blockedPasses = game.blockedPasses || 0;
   state.privacyMode = false;
   state.needsHandoff = false;
   state.rematchAvailable = Boolean(game.rematchAvailable);
+  state.roundResult = restoreRoundResult(game.roundResult, state.round, state.rematchAvailable);
+  if (!state.roundResult) reviewedResultId = null;
+  else if (!live) {
+    const seen = readSavedGame(currentSaveKey())?.reviewedResult;
+    reviewedResultId = club?.match ? club.reviewed() : seen && seen.name === state.sessionPlayer?.name ? seen.id : null;
+  }
   state.lastRoster = game.lastRoster || [];
   state.lastSettings = game.lastSettings || { target: state.target, privacyMode: false };
   els.roomCode.textContent = game.roomCode || state.online.roomCode;
   state.gameChosen = true;
   els.gameLobby.classList.add("hidden");
+  els.gameHub.classList.add("hidden");
   els.appShell.classList.remove("hidden");
-  render(state.started ? `Online room ${state.online.roomCode}` : "Online room loaded.");
+  render(played || (club?.match ? "" : state.started ? `Online room ${state.online.roomCode}` : "Online room loaded."));
   state.online.applyingRemote = false;
 }
 
 async function pushRoomState(force = false) {
   if (!onlineReady() || !state.online.roomCode || state.online.applyingRemote) return;
   if (!force && !state.started && !state.players.length) return;
-  state.online.lastVersion = Date.now();
+  state.online.lastVersion = Math.max(Date.now(), state.online.lastVersion + 1);
   const payload = {
     version: state.online.lastVersion,
     updatedAt: new Date().toISOString(),
@@ -661,11 +878,12 @@ async function pushRoomState(force = false) {
   };
   try {
     state.online.syncing = true;
-    await fetch(roomEndpoint(), {
+    const response = await fetch(roomEndpoint(), {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!response.ok) throw Error("Room unavailable");
     configureOnlineControls();
   } catch (error) {
     setOnlineStatus("Offline");
@@ -676,13 +894,45 @@ async function pushRoomState(force = false) {
 
 async function pullRoomState(force = false) {
   if (!onlineReady() || !state.online.roomCode || state.online.syncing) return false;
+  const requestedRoom = state.online.roomCode;
   try {
-    const response = await fetch(roomEndpoint());
-    const payload = await response.json();
-    if (!payload?.game) return false;
+    const response = await fetch(roomEndpoint(), { cache: "no-store",
+      headers: state.online.joining ? { "X-Firebase-ETag": "true" } : {} });
+    if (!response.ok) throw Error("Room unavailable");
+    let payload = await response.json();
+    if (state.online.roomCode !== requestedRoom || state.computerGame) return false;
+    if (!payload?.game) {
+      if (force) setOnlineStatus("Room not found.");
+      return false;
+    }
+    const live = !force && !state.online.joining && state.online.lastVersion > 0;
+    if (state.online.joining && payload.game.started && state.sessionPlayer) {
+      const name = state.sessionPlayer.name, players = payload.game.players || [];
+      if (!players.some(p => accountKey(p.name) === accountKey(name))) {
+        const seat = players.findIndex(p => /^Open seat \d+$/.test(p.name));
+        if (seat < 0) {
+          setOnlineRoom("");
+          setOnlineStatus("This table is full.");
+          return false;
+        }
+        // Claim only an unchanged seat in an unchanged match; another phone may be joining too.
+        const tag = response.headers.get("etag");
+        if (!tag) throw Error("Room version unavailable");
+        players[seat] = { ...players[seat], name };
+        payload.game.lastRoster = players.map(p => ({ name: p.name }));
+        payload.version = Math.max(Date.now(), Number(payload.version || 0) + 1);
+        payload.updatedAt = new Date().toISOString();
+        const write = await fetch(roomEndpoint(requestedRoom), { method: "PUT",
+          headers: { "Content-Type": "application/json", "if-match": tag }, body: JSON.stringify(payload) });
+        if (write.status === 412) return false; // The next poll retries against the new roster.
+        if (!write.ok) throw Error("Could not join table");
+        if (state.online.roomCode !== requestedRoom) return false;
+      }
+      state.online.joining = false;
+    }
     if (force || payload.version > state.online.lastVersion) {
       state.online.lastVersion = payload.version || Date.now();
-      applyRemoteGame(payload.game);
+      applyRemoteGame(payload.game, live);
     }
     configureOnlineControls();
     return true;
@@ -694,33 +944,49 @@ async function pullRoomState(force = false) {
 
 function startOnlinePolling() {
   if (state.online.pollTimer) window.clearInterval(state.online.pollTimer);
+  state.online.pollTimer = null;
   if (!onlineReady() || !state.online.roomCode) return;
   state.online.pollTimer = window.setInterval(() => pullRoomState(), 2500);
 }
 
-function readSavedGame() {
+function computerSaveKey() {
+  return `${savedGameStorageKey}-computer:${accountKey(state.sessionPlayer?.name || "guest")}`;
+}
+
+function currentSaveKey() {
+  return state.computerGame ? computerSaveKey() : activeFriendKey;
+}
+
+function readSavedGame(key = savedGameStorageKey) {
   try {
-    return JSON.parse(localStorage.getItem(savedGameStorageKey));
+    return JSON.parse(localStorage.getItem(key));
   } catch (error) {
     return null;
   }
 }
 
 function saveCurrentGame() {
-  if (!state.started) return;
+  if (!state.started || club?.user) return;
   try {
-    localStorage.setItem(savedGameStorageKey, JSON.stringify({
-      players: state.players,
+    localStorage.setItem(currentSaveKey(), JSON.stringify({
+      savedAt: Date.now(),
+      onlineRoomCode: state.online.roomCode,
+      roomVersion: state.online.lastVersion,
+      players: state.players.map(({ name, score, hand, color }) => ({ name, score, hand, color })),
       boneyard: state.boneyard,
       board: state.board,
+      lastPlay: state.lastPlay,
       current: state.current,
       selectedId: state.selectedId,
       openerId: state.openerId,
       round: state.round,
       target: state.target,
       blockedPasses: state.blockedPasses,
+      roundPending: state.roundPending,
+      roundResult: state.roundResult,
+      reviewedResult: state.online.roomCode && reviewedResultId ? { name: state.sessionPlayer?.name, id: reviewedResultId } : null,
       privacyMode: state.privacyMode,
-      lastRoster: state.lastRoster,
+      lastRoster: state.lastRoster.map(({ name }) => ({ name })),
       lastSettings: state.lastSettings,
       roomCode: els.roomCode.textContent,
     }));
@@ -731,43 +997,54 @@ function saveCurrentGame() {
 
 function clearSavedGame() {
   try {
-    localStorage.removeItem(savedGameStorageKey);
+    localStorage.removeItem(currentSaveKey());
   } catch (error) {
     // Nothing to clear.
   }
 }
 
-function continueSavedGame() {
-  const saved = readSavedGame();
-  if (!saved) {
+function continueSavedGame(key) {
+  const entry = openGamesForPlayer().find(game => !key || game.key === key);
+  if (!entry) {
     renderLobby();
     return;
   }
+  const saved = entry.saved;
+  if (saved.onlineRoomCode) return resumeRoom(entry);
+  stopHubUpdates();
+  stopTableTimers();
+  setComputerMode(entry.key === computerSaveKey() || saved.lastSettings?.computerGame === true);
+  if (!state.computerGame) activeFriendKey = entry.key;
   state.players = saved.players || [];
   state.boneyard = saved.boneyard || [];
-  state.board = saved.board || makeEmptyBoard();
+  state.board = restoreBoard(saved.board);
+  state.lastPlay = TableRules.validLastMove(saved.lastPlay, state.board);
   state.current = saved.current || 0;
   state.selectedId = saved.selectedId || null;
   state.openerId = saved.openerId || null;
   state.round = saved.round || 1;
   state.target = saved.target || 100;
   state.started = true;
+  state.roundPending = Boolean(saved.roundPending);
+  state.roundResult = state.roundPending ? restoreRoundResult(saved.roundResult, state.round, false) : null;
+  reviewedResultId = null;
   state.blockedPasses = saved.blockedPasses || 0;
-  state.privacyMode = saved.privacyMode !== false;
-  state.needsHandoff = state.privacyMode;
+  state.privacyMode = !state.computerGame && saved.privacyMode !== false;
+  state.needsHandoff = state.privacyMode && !state.roundPending;
   state.challenge = null;
   state.rematchAvailable = false;
   state.lastRoster = saved.lastRoster || [];
   state.lastSettings = saved.lastSettings || { target: state.target, privacyMode: state.privacyMode };
+  if (state.computerGame) state.lastSettings = { ...state.lastSettings, computerGame: true, privacyMode: false };
   els.roomCode.textContent = saved.roomCode || `LOCAL-${Math.floor(100 + Math.random() * 900)}`;
   state.gameChosen = true;
   els.gameLobby.classList.add("hidden");
   els.gameHub.classList.add("hidden");
   els.appShell.classList.remove("hidden");
-  render(`Continuing round ${state.round}.`);
+  render(state.roundPending ? `Round ${state.round - 1} complete.` : `Continuing round ${state.round}.`);
 }
 
-function collectRoster() {
+async function collectRoster() {
   const slots = [...els.playerCredentials.querySelectorAll(".credential-row")];
   const accounts = readAccounts();
   const roster = [];
@@ -803,31 +1080,32 @@ function collectRoster() {
       if (!accounts[key]) {
         return { error: `${name} does not have an account yet. Sign up first.` };
       }
-      if (accounts[key].password !== password) {
+      if (!await deviceMatches(accounts[key],password)) {
         return { error: `${name}'s password does not match this device.` };
       }
     }
     names.add(key);
-    roster.push({ name, password, email: mode === "signup" ? email : accounts[key]?.email || "" });
+    const recovery=mode === "signup" ? email : accounts[key]?.email || "";
+    accounts[key]={name,email:recovery,verifier:accounts[key]?.verifier || await deviceVerifier(password)};
+    roster.push({ name, email:recovery });
   }
 
-  roster.forEach((player) => {
-    accounts[accountKey(player.name)] = {
-      name: player.name,
-      password: player.password,
-      email: player.email || accounts[accountKey(player.name)]?.email || "",
-    };
-  });
   writeAccounts(accounts);
   return { roster };
 }
 
 function platformRoster() {
   const count = Number(els.playerCount.value);
-  const player = state.sessionPlayer || { name: "Player 1", password: "", email: "" };
+  const player = state.sessionPlayer || { name: "Player 1", email: "" };
+  if (state.computerGame) {
+    return Array.from({ length: count }, (_, index) => {
+      if (index === 0) return { name: player.name };
+      const name = count === 2 ? "Computer" : `Computer ${index}`;
+      return { name: accountKey(name) === accountKey(player.name) ? `${name} (CPU)` : name };
+    });
+  }
   const roster = [{
     name: player.name,
-    password: player.password || "",
     email: player.email || "",
   }];
   for (let index = 1; index < count; index += 1) {
@@ -841,6 +1119,7 @@ function platformRoster() {
 }
 
 function startPlatformGame() {
+  if (club?.user) return club.create(false);
   if (state.started) {
     render("Finish this table before starting another game.");
     return;
@@ -849,6 +1128,7 @@ function startPlatformGame() {
     roster: platformRoster(),
     target: Number(els.targetScore.value),
     privacyMode: false,
+    computerGame: state.computerGame,
   });
 }
 
@@ -867,18 +1147,15 @@ function requestPasswordReset(row) {
     render(`${name} does not have a recovery email saved.`);
     return;
   }
-  const subject = encodeURIComponent("Kevin's Games password reset");
-  const body = encodeURIComponent(`Hi ${account.name},\n\nReset your Kevin's Games password on this device before your next game.`);
-  window.location.href = `mailto:${account.email}?subject=${subject}&body=${body}`;
-  render(`Opening a reset email for ${account.name}.`);
+  render("Email recovery is available for online accounts from the sign-in screen.");
 }
 
-function issueChallenge() {
+async function issueChallenge() {
   if (state.started) {
     render("Finish this table before starting another challenge.");
     return;
   }
-  const login = collectRoster();
+  const login = await collectRoster();
   if (login.error) {
     render(login.error);
     return;
@@ -918,7 +1195,7 @@ function declineChallenge() {
   render("Challenge declined.");
 }
 
-function startGame(options = null) {
+async function startGame(options = null) {
   let roster;
   let target;
   let privacyMode;
@@ -928,7 +1205,7 @@ function startGame(options = null) {
     privacyMode = options.privacyMode;
   } else {
     const count = Number(els.playerCount.value);
-    const login = collectRoster();
+    const login = await collectRoster();
     if (login.error) {
       render(login.error);
       return;
@@ -937,8 +1214,14 @@ function startGame(options = null) {
     target = Number(els.targetScore.value);
     privacyMode = els.privacyMode.checked;
   }
+  stopTableTimers();
+  setComputerMode(options?.computerGame === true);
+  if (!state.computerGame) {
+    activeFriendKey = friendSavePrefix + (state.online.roomCode ? "room:" + state.online.roomCode
+      : globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
+  }
   state.target = target;
-  state.privacyMode = privacyMode;
+  state.privacyMode = !state.computerGame && privacyMode;
   if (state.online.roomCode) {
     state.privacyMode = false;
     els.privacyMode.checked = false;
@@ -951,28 +1234,55 @@ function startGame(options = null) {
     color: colors[index],
   }));
   state.lastRoster = roster.map((player) => ({ ...player }));
-  state.lastSettings = { target, privacyMode };
+  state.lastSettings = { target, privacyMode, computerGame: state.computerGame };
   state.round = 1;
+  state.roundResult = null;
+  reviewedResultId = null;
   state.started = true;
   state.gameChosen = true;
   state.rematchAvailable = false;
-  els.roomCode.textContent = `LOCAL-${Math.floor(100 + Math.random() * 900)}`;
+  els.roomCode.textContent = state.online.roomCode || `LOCAL-${Math.floor(100 + Math.random() * 900)}`;
   startRound();
 }
 
 function startRematch() {
+  if (club?.match) return club.create(true);
   if (!state.lastRoster.length || !state.lastSettings) return;
   state.rematchAvailable = false;
   startGame({
     roster: state.lastRoster.map((player) => ({ ...player })),
     target: state.lastSettings.target,
     privacyMode: state.lastSettings.privacyMode,
+    computerGame: state.lastSettings.computerGame,
   });
 }
 
 function resetToSetup() {
+  if (state.started) saveCurrentGame();
+  clearTable();
+  els.gameHub.classList.remove("hidden");
+  openGameList();
+}
+
+function clearTable() {
+  if (club?.match) { club.leave(); state.online.roomCode = ""; }
+  state.lastPlay = null;
+  closeTableDetails();
+  if (state.online.roomCode && state.roundPending && dealTimer !== null) {
+    stopTableTimers();
+    startRound();
+  }
+  stopTableTimers();
+  if (state.online.roomCode) setOnlineRoom("");
+  setComputerMode(false);
+  state.roundPending = false;
+  state.roundResult = null;
+  reviewedResultId = null;
   state.rematchAvailable = false;
   state.challenge = null;
+  state.lastRoster = [];
+  state.lastSettings = null;
+  state.needsHandoff = false;
   state.started = false;
   state.players = [];
   state.boneyard = [];
@@ -980,150 +1290,169 @@ function resetToSetup() {
   state.selectedId = null;
   state.openerId = null;
   state.round = 1;
-  clearSavedGame();
+  showScoringEnds = false;
+  els.handoffOverlay.classList.add("hidden");
+  els.handoffPassword.value = "";
+  els.playerCredentials.innerHTML = "";
+  els.challengeOverlay.classList.add("hidden");
+  closeResultDialog();
   els.appShell.classList.add("hidden");
-  els.gameHub.classList.remove("hidden");
-  renderGameHub();
 }
 
 function startRound() {
-  const handSize = state.players.length === 2 ? 7 : 5;
-  let deck;
-  let starter;
-  do {
-    deck = makeDeck();
-    state.players.forEach((player) => {
-      player.hand = deck.splice(0, handSize).sort(sortTiles);
-    });
-    starter = chooseStarter();
-  } while (state.round === 1 && starter.tile.left !== starter.tile.right);
-  state.boneyard = deck;
+  state.lastPlay = null;
+  clearOpponentMove();
+  state.roundPending = false;
+  Object.assign(state, TableRules.dealRound(state));
+  // A phone can poll after the next deal. Keep the finished racks in that room snapshot.
+  if (!state.online.roomCode) state.roundResult = null;
   state.board = makeEmptyBoard();
   state.selectedId = null;
-  state.openerId = null;
   state.blockedPasses = 0;
-  state.current = starter.playerIndex;
-  state.openerId = state.round === 1 ? starter.tile.id : null;
   state.needsHandoff = state.privacyMode;
   render(state.round === 1
     ? `Round 1: ${state.players[state.current].name} has the opener.`
     : `Round ${state.round}: ${state.players[state.current].name} opens with any tile.`);
 }
 
-function chooseStarter() {
-  let best = { playerIndex: 0, value: -1, tile: null };
-  state.players.forEach((player, playerIndex) => {
-    player.hand.forEach((tile) => {
-      const isDouble = tile.left === tile.right;
-      const value = isDouble ? 100 + tile.left : tile.left + tile.right;
-      if (value > best.value) best = { playerIndex, value, tile };
-    });
-  });
-  return best;
-}
-
 function sortTiles(a, b) {
-  return b.left + b.right - (a.left + a.right) || b.left - a.left || b.right - a.right;
+  return TableRules.sortTiles(a, b);
 }
 
 function tileValue(tile) {
-  return tile.left + tile.right;
+  return TableRules.tileValue(tile);
 }
 
 function currentPlayer() {
   return state.players[state.current];
 }
 
-function openEnds() {
-  if (!state.board.spinner) return null;
-  const opener = state.board.spinner;
-  const branchEnd = (side) => {
-    const branch = state.board[side];
-    if (branch.length) return branch[branch.length - 1].right;
-    return side === "right" ? opener.right : opener.left;
-  };
-  return {
-    left: branchEnd("left"),
-    right: branchEnd("right"),
-    top: branchEnd("top"),
-    bottom: branchEnd("bottom"),
-  };
+function isDouble(tile) {
+  return TableRules.isDouble(tile);
 }
 
-function scoringEnds() {
-  if (!state.board.spinner) return null;
-  const opener = state.board.spinner;
-  const branchScore = (side) => {
-    const branch = state.board[side];
-    if (!branch.length) return side === "right" ? opener.right : opener.left;
-    const endTile = branch[branch.length - 1];
-    return endTile.left === endTile.right ? tileValue(endTile) : endTile.right;
-  };
-  return {
-    left: branchScore("left"),
-    right: branchScore("right"),
-    top: branchScore("top"),
-    bottom: branchScore("bottom"),
-  };
+function sameFaces(a, b) {
+  return a != null && b != null && a.left === b.left && a.right === b.right;
 }
 
-function boardScore() {
-  const endTotal = boardTotal();
-  return endTotal > 0 && endTotal % 5 === 0 ? endTotal : 0;
+function centerOnDouble(board, side, index) {
+  return TableRules.centerOnDouble(board, side, index);
 }
 
-function boardTotal() {
-  if (!state.board.spinner) return 0;
-  const ends = scoringEnds();
-  const opener = state.board.spinner;
-  const openerIsDouble = opener.left === opener.right;
-  const hasLeft = state.board.left.length > 0;
-  const hasRight = state.board.right.length > 0;
-  const scoringSides = ["left", "right", "top", "bottom"].filter((side) => state.board[side].length > 0);
-  if (!openerIsDouble) {
-    return (hasLeft ? ends.left : opener.left) + (hasRight ? ends.right : opener.right);
+function legacySpinners(board) {
+  if (!board.spinner || isDouble(board.spinner)) return [];
+  return ["left", "right"].flatMap(side => {
+    const index = board[side].findIndex(isDouble);
+    return index < 0 ? [] : [{ side, index, tile: board[side][index] }];
+  });
+}
+
+function restoreBoard(raw, previous = null) {
+  const board = { ...makeEmptyBoard(), ...raw };
+  const choices = legacySpinners(board);
+  if (choices.length === 1) return centerOnDouble(board, choices[0].side, choices[0].index);
+  // Older saves kept order within each arm, but not between the two arms.
+  // Keep a confirmed spinner across room updates only when its chain agrees.
+  if (choices.length > 1 && isDouble(previous?.spinner)) {
+    const known = choices.find(c => sameFaces(c.tile, previous.spinner));
+    if (known) {
+      const recovered = centerOnDouble(board, known.side, known.index);
+      if (appendedTiles(previous, recovered)) return recovered;
+    }
   }
-  if (scoringSides.length === 0) return tileValue(opener);
-  const sideTotal = scoringSides.reduce((sum, side) => sum + ends[side], 0);
-  return hasLeft && hasRight
-    ? sideTotal
-    : tileValue(opener) + sideTotal;
+  return board;
+}
+
+function needsSpinnerChoice() {
+  return state.started && !state.roundPending && legacySpinners(state.board).length > 1;
+}
+
+function openEnds(board = state.board) {
+  return TableRules.openEnds(board);
+}
+
+function scoringFaces(board) {
+  return TableRules.scoringFaces(board);
+}
+
+function boardScore(board = state.board) {
+  return TableRules.boardScore(board);
+}
+
+function boardTotal(board = state.board) {
+  return TableRules.boardTotal(board);
 }
 
 function playableSides() {
-  if (!state.board.spinner) return [];
-  const openerIsDouble = state.board.spinner.left === state.board.spinner.right;
-  const sides = ["left", "right"];
-  if (openerIsDouble && state.board.left.length > 0 && state.board.right.length > 0) {
-    sides.push("top", "bottom");
-  }
-  return sides;
+  return TableRules.playableSides(state.board);
 }
 
 function canPlay(tile, side = "either") {
-  if (!state.board.spinner) return state.openerId ? tile.id === state.openerId : true;
-  const ends = openEnds();
-  const sideMatch = (targetSide) => tile.left === ends[targetSide] || tile.right === ends[targetSide];
-  const sides = playableSides();
-  if (side === "either") return sides.some(sideMatch);
-  return sides.includes(side) && sideMatch(side);
+  return !needsSpinnerChoice() && TableRules.canPlay(tile, side, state.board, state.openerId);
+}
+
+function boardAfterPlay(tile, side, board = state.board) {
+  return TableRules.boardAfterPlay(tile, side, board);
+}
+
+function stopTableTimers(keepOpponentMove = false) {
+  endTileGesture(false);
+  if (!keepOpponentMove) clearOpponentMove();
+  if (computerTimer != null) window.clearTimeout(computerTimer);
+  if (dealTimer != null) window.clearTimeout(dealTimer);
+  computerTimer = null;
+  dealTimer = null;
+}
+
+function isComputerTurn() {
+  return state.computerGame && state.started && !state.roundPending && state.current !== 0 && !needsSpinnerChoice();
+}
+
+function onlineSeat() {
+  if (!state.online.roomCode || !state.sessionPlayer) return -1;
+  return state.players.findIndex(p => accountKey(p.name) === accountKey(state.sessionPlayer.name));
+}
+
+function waitingOnline() {
+  return Boolean(state.online.roomCode && state.sessionPlayer && onlineSeat() !== state.current);
+}
+
+function takeComputerTurn() {
+  computerTimer = null;
+  if (!isComputerTurn()) return;
+  const computer = currentPlayer();
+  const sides = state.board.spinner ? playableSides() : ["right"];
+  let best = null;
+  for (const tile of computer.hand) {
+    for (const side of sides) {
+      if (!canPlay(tile, side)) continue;
+      const points = boardScore(boardAfterPlay(tile, side));
+      if (!best || points > best.points || (points === best.points && tileValue(tile) > tileValue(best.tile))) {
+        best = { tile, side, points };
+      }
+    }
+  }
+  if (best) playTile(best.tile.id, best.side);
+  else if (state.boneyard.length) drawFromBoneyard(computer);
+  else passTurn();
 }
 
 function playTile(tileId, side) {
+  if (!state.started || state.roundPending || waitingOnline()) return;
+  if (club?.match) return club.move({type:"play",tileId,side});
   const player = currentPlayer();
   const tileIndex = player.hand.findIndex((tile) => tile.id === tileId);
   if (tileIndex < 0) return;
   const tile = player.hand[tileIndex];
   if (!canPlay(tile, side)) return;
 
+  const nextBoard = boardAfterPlay(tile, side);
+  state.lastPlay = TableRules.lastMove(player.name,tile,side,state.board,boardScore(nextBoard));
+  const atCenter = nextBoard.spinner !== state.board.spinner;
+  clearOpponentMove();
+  if (isComputerTurn()) cueOpponentMove(state.current, atCenter ? "center" : side, atCenter ? -1 : state.board[side].length);
   player.hand.splice(tileIndex, 1);
-  if (!state.board.spinner) {
-    state.board.spinner = { ...tile };
-  } else {
-    const end = openEnds()[side];
-    const oriented = tile.left === end ? { left: tile.left, right: tile.right } : { left: tile.right, right: tile.left };
-    state.board[side].push(oriented);
-  }
+  state.board = nextBoard;
 
   state.selectedId = null;
   state.blockedPasses = 0;
@@ -1141,29 +1470,41 @@ function playTile(tileId, side) {
   }
 
   if (player.score >= state.target) {
+    recordRoundResult(player, "target", score, 0);
     completeTable(`${player.name} wins the table with ${player.score} points.`);
     return;
   }
 
-  advanceTurn(score > 0
-    ? `${player.name} played ${tile.left}|${tile.right} and scored ${score}.`
-    : `${player.name} played ${tile.left}|${tile.right}.`);
+  advanceTurn(playMessage(player, tile, score));
+}
+
+function playMessage(player, tile, score) {
+  return `${player.name} played ${tile.left}|${tile.right}${score ? ` and scored ${score}` : ""}.`;
 }
 
 function drawTile() {
-  const player = currentPlayer();
+  if (club?.match) return club.move({type:"draw"});
+  drawFromBoneyard(state.computerGame ? state.players[0] : currentPlayer());
+}
+
+function drawFromBoneyard(player) {
+  if (!state.started || state.roundPending || state.needsHandoff || waitingOnline() || needsSpinnerChoice()
+    || !player || player !== currentPlayer()) return;
   if (hasPlayable(player) || state.boneyard.length === 0) {
     render(state.boneyard.length ? "You already have a playable tile." : "The boneyard is empty. Pass if you cannot play.");
     return;
   }
   const tile = state.boneyard.pop();
   player.hand.push(tile);
-  player.hand.sort(sortTiles);
+  const myComputerRack = state.computerGame && player === state.players[0];
+  if (!myComputerRack) player.hand.sort(sortTiles);
   state.blockedPasses = 0;
-  render(`${player.name} drew a tile.`);
+  render(myComputerRack ? `You drew ${tile.left}|${tile.right} from the boneyard.` : `${player.name} drew a tile.`);
 }
 
 function passTurn() {
+  if (club?.match) return club.move({type:"pass"});
+  if (!state.started || state.roundPending || waitingOnline() || needsSpinnerChoice()) return;
   const player = currentPlayer();
   if (hasPlayable(player)) {
     render("You have a playable tile.");
@@ -1192,19 +1533,48 @@ function advanceTurn(message) {
 }
 
 function completeTable(message) {
+  stopTableTimers(true);
+  state.roundPending = false;
   state.started = false;
   state.needsHandoff = false;
   state.rematchAvailable = state.players.length > 0;
   clearSavedGame();
-  render(message);
+  render(message, false);
   pushRoomState(true);
 }
 
+function recordRoundResult(winner, ending, playPoints, bonus) {
+  state.roundResult = {
+    id: globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2),
+    round: state.round, winner: state.players.indexOf(winner), ending, playPoints, bonus, score: winner.score,
+    hands: state.players.map(player => ({
+      name: player.name, tiles: player.hand.map(({ left, right }) => ({ left, right })),
+    })),
+  };
+}
+
+function restoreRoundResult(result, round, finished) {
+  if (!result || typeof result.id !== "string" || !result.id || result.round !== (finished ? round : round - 1) || result.round < 1
+    || !["out", "blocked", "target"].includes(result.ending)
+    || !Array.isArray(result.hands) || result.hands.length < 2 || result.hands.length > 4
+    || !Number.isInteger(result.winner) || !result.hands[result.winner]
+    || ![result.playPoints, result.bonus, result.score].every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+  const pip = n => Number.isInteger(n) && n >= 0 && n <= 6;
+  // Firebase omits empty arrays, including the rack of the player who went out.
+  const validHand = hand => hand && typeof hand.name === "string" && (hand.tiles == null || (
+    Array.isArray(hand.tiles) && hand.tiles.length <= 28 && hand.tiles.every(t => t && pip(t.left) && pip(t.right))));
+  return result.hands.every(validHand) ? result : null;
+}
+
 function finishRound(winner, lastPlay = null) {
+  if (!state.started || state.roundPending) return;
+  if (!lastPlay) clearOpponentMove();
   const winnerPips = handPips(winner);
   const tablePips = state.players.reduce((sum, player) => sum + handPips(player), 0);
   const points = roundToNearestFive(Math.max(0, tablePips - winnerPips));
   winner.score += points;
+  recordRoundResult(winner, winner.hand.length ? "blocked" : "out", lastPlay?.playScore || 0, points);
+  state.needsHandoff = false;
   const playMessage = lastPlay
     ? `${winner.name} played ${lastPlay.tile.left}|${lastPlay.tile.right}`
       + (lastPlay.playScore > 0 ? ` and scored ${lastPlay.playScore}` : "")
@@ -1217,8 +1587,13 @@ function finishRound(winner, lastPlay = null) {
   }
 
   state.round += 1;
-  render(`${playMessage}${winner.name} wins the round and scores ${points}. Starting next round...`);
-  window.setTimeout(startRound, 1500);
+  state.roundPending = true;
+  render(`${playMessage}${winner.name} wins the round and scores ${points}.`);
+  if (!state.online.roomCode) return;
+  dealTimer = window.setTimeout(() => {
+    dealTimer = null;
+    if (state.started && state.roundPending && state.online.roomCode) startRound();
+  }, 1500);
 }
 
 function handPips(player) {
@@ -1226,138 +1601,381 @@ function handPips(player) {
 }
 
 function roundToNearestFive(value) {
-  return Math.round(value / 5) * 5;
+  return TableRules.roundToNearestFive(value);
 }
 
 function findLowestPipPlayer() {
   return [...state.players].sort((a, b) => handPips(a) - handPips(b))[0];
 }
 
-function render(message = "") {
+function render(message = "", publish = true) {
+  endTileGesture(false);
   const player = currentPlayer() || state.players[0];
-  els.appShell.classList.toggle("setup-only", !state.started);
+  els.appShell.classList.toggle("setup-only", !state.started && !opponentMove);
   els.roundLabel.textContent = state.started
-    ? `Round ${state.round}`
+    ? `Round ${state.roundPending ? state.round - 1 : state.round}`
     : state.players.length
       ? "Table complete"
       : "Setup";
   els.statusTitle.textContent = message || (state.started ? `${player.name}'s turn` : "Start a table");
   els.boneyardCount.textContent = state.boneyard.length;
+  els.drawStock.textContent = ` (${state.boneyard.length})`;
+  els.appShell.classList.toggle("empty-yard", state.boneyard.length === 0);
   const ends = openEnds();
   els.openEnds.textContent = ends
-    ? `L${ends.left} R${ends.right} T${ends.top} B${ends.bottom}`
+    ? playableSides().map((side) => side[0].toUpperCase() + ends[side]).join(" ")
     : "--";
-  const playableTotal = boardTotal();
-  const scoringPoints = boardScore();
-  els.boardScoreTotal.textContent = playableTotal;
-  els.boardScoreHint.textContent = scoringPoints > 0 ? `${scoringPoints} points` : "pips showing";
+  renderBoardScore();
   els.currentPlayer.textContent = player?.name || "Player 1";
   els.turnKicker.textContent = state.started
     ? "Current turn"
     : state.players.length
       ? "Winner"
       : "Table setup";
+  if ((state.computerGame || state.online.roomCode) && state.started) {
+    els.turnKicker.textContent = state.computerGame ? `Your hand (${state.players[0].hand.length})` : "Your hand";
+    els.currentPlayer.textContent = state.roundPending ? "Round complete"
+      : isComputerTurn() || waitingOnline() ? `${player.name}'s turn` : "Your turn";
+  }
 
   renderPlayers();
-  renderBoard();
+  const last = state.lastPlay;
+  els.lastPlayLine.hidden = !last || state.needsHandoff;
+  els.lastPlayLine.textContent = last ? `Last: ${last.name} ${last.side === "open" ? "opened with" : "played"} ${last.left}|${last.right}${last.side === "open" ? "" : " on the "+last.side}${last.points ? " (+"+last.points+")" : ""}` : "";
+  if (!state.started || state.needsHandoff || state.challenge) closeTableDetails();
+  else if (els.tableDialog.open) renderTableDetails();
+  renderSpinnerChoice();
+  const moves = selectedMoves();
+  renderBoard(moves);
   renderHand();
-  renderActions();
+  renderActions(moves);
   renderHandoff();
   renderChallenge();
   renderRematch();
   if (state.started) saveCurrentGame();
-  if (state.started || state.rematchAvailable) pushRoomState();
-  renderLobby();
+  if (publish && (state.started || state.rematchAvailable)) pushRoomState();
+  if (!els.gameHub.classList.contains("hidden")) renderGameHub();
+  if (isComputerTurn() && computerTimer === null) {
+    computerTimer = window.setTimeout(takeComputerTurn, 650);
+  }
 }
 
-function renderPlayers() {
-  els.playersList.innerHTML = "";
+function renderPlayers(list = els.playersList) {
+  list.innerHTML = "";
   state.players.forEach((player, index) => {
     const row = document.createElement("div");
     row.className = `player-row ${index === state.current && state.started ? "active" : ""}`;
+    if (index === opponentMove?.seat) row.classList.add("played-from");
     const avatar = document.createElement("div");
     avatar.className = "avatar";
     avatar.style.background = player.color;
     avatar.textContent = index + 1;
     const details = document.createElement("div");
+    details.className = "player-details";
     const name = document.createElement("strong");
     name.textContent = player.name;
+    name.title = player.name;
     const meta = document.createElement("div");
     meta.className = "player-meta";
-    meta.textContent = `${player.hand.length} tiles`;
+    meta.textContent = `${player.hand.length} ${player.hand.length === 1 ? "tile" : "tiles"}`;
     details.append(name, meta);
     const score = document.createElement("div");
     score.className = "score-pill";
     score.textContent = player.score;
     row.append(avatar, details, score);
-    els.playersList.append(row);
+    list.append(row);
   });
 }
 
-function renderBoard() {
-  els.board.innerHTML = "";
-  els.emptyBoard.classList.toggle("hidden", Boolean(state.board.spinner));
-  if (!state.board.spinner) return;
+function renderTableDetails() {
+  els.tableRound.textContent = `${els.roundLabel.textContent} · First to ${state.target}`;
+  els.tableStock.textContent = state.boneyard.length;
+  els.tableEnds.textContent = els.openEnds.textContent;
+  renderPlayers(els.tableRoster);
+}
 
-  const topBranch = branchElement("top vertical", state.board.top, "top");
-  const bottomBranch = branchElement("bottom vertical", state.board.bottom, "bottom");
-  const middle = document.createElement("div");
-  middle.className = "middle-branch";
-  middle.append(
-    branchElement("left", state.board.left, "left"),
-    spinnerElement(),
-    branchElement("right", state.board.right, "right"),
-  );
+function openTableDetails() {
+  if (!state.started || state.needsHandoff || els.tableDialog.open) return;
+  renderTableDetails();
+  // Keep one set of room controls, including its current code and invitation status.
+  if ((onlineReady() || club?.match) && !state.computerGame) els.tableRoomSlot.append(els.roomPanel);
+  els.tableDialog.showModal();
+}
 
-  const spinnerBoard = document.createElement("div");
-  spinnerBoard.className = "spinner-board";
-  spinnerBoard.append(topBranch, middle, bottomBranch);
-  els.board.append(spinnerBoard);
+function restoreRoomPanel() {
+  if (!els.tableDialog.open && els.roomPanel.parentElement === els.tableRoomSlot) {
+    els.scoresPanel.before(els.roomPanel);
+  }
+}
+
+function closeTableDetails() {
+  if (els.tableDialog.open) {
+    if (els.qrOverlay.open) els.qrOverlay.close();
+    els.tableDialog.close();
+  }
+  restoreRoomPanel();
+}
+
+function renderBoardScore() {
+  const faces = scoringFaces(state.board);
+  const total = boardTotal();
+  const points = boardScore();
+  if (!faces.length) showScoringEnds = false;
+  els.boardScoreTotal.textContent = total;
+  els.boardScoreHint.textContent = points ? `${points} points` : "pips showing";
+  els.scoreToggle.disabled = !faces.length;
+  els.scoreToggle.title = showScoringEnds ? "Hide scoring ends" : "Show scoring ends";
+  els.scoreToggle.setAttribute("aria-expanded", String(showScoringEnds));
+  els.scoreToggle.setAttribute("aria-label", `End score: ${total} pips, ${points} points. ${els.scoreToggle.title}`);
+  els.scoreEquation.hidden = !showScoringEnds;
+  els.scoreEquation.textContent = showScoringEnds
+    ? `${faces.map(f => f.value).join(" + ")} = ${total}${points ? " points" : " pips; 0 points"}` : "";
+}
+
+function boardTileMarkup({ side, index, width, height, x, y, first, second, reverse }, scoring, arriving = false) {
+  const unit = Math.min(width, height);
+  const horizontal = width > height;
+  const split = horizontal ? `M${unit} 3v${unit - 6}` : `M3 ${unit}h${unit - 6}`;
+  function face(value, offsetX, offsetY) {
+    return (pipMap[value] || []).map((cell) => {
+      const position = Number(cell.slice(1)) - 1;
+      const cx = offsetX + (1 + position % 3) * unit / 4;
+      const cy = offsetY + (1 + Math.floor(position / 3)) * unit / 4;
+      return `<circle cx="${cx}" cy="${cy}" r="2.45"/>`;
+    }).join("");
+  }
+  function tint(half) {
+    if (!scoring.some(f => f.side === side && f.index === index && f.half === (reverse ? 1 - half : half))) return "";
+    const fx = horizontal ? half * unit : 0, fy = horizontal ? 0 : half * unit;
+    return `<rect class="scoring-face" x="${fx + 1.5}" y="${fy + 1.5}" width="${unit - 3}" height="${unit - 3}" rx="2" fill="#ffe28b" stroke="#835822"/>`;
+  }
+  const outline = side === "center"
+    ? `<rect x="-1.5" y="-1.5" width="${width + 3}" height="${height + 3}" rx="4" fill="#e9b454"/>` : "";
+  const faceArt = `${outline}<rect width="${width}" height="${height}" rx="3" fill="#fffdf6" stroke="#25312b"/>
+    ${tint(0)}${tint(1)}<path d="${split}" stroke="#767c73"/>${face(first, 0, 0)}${face(second, horizontal ? unit : 0, horizontal ? 0 : unit)}
+  `;
+  const ring = arriving ? `<rect class="arrival-ring" aria-hidden="true" x="-2.5" y="-2.5" width="${width + 5}" height="${height + 5}" rx="5"/>` : "";
+  const last = state.lastPlay;
+  const isLast = last && (last.left === first && last.right === second || last.left === second && last.right === first);
+  const mark = isLast ? `<rect class="last-play-ring" x="1" y="1" width="${width-2}" height="${height-2}" rx="3" fill="none" stroke="#b36e0d" stroke-width="2" vector-effect="non-scaling-stroke"/>` : "";
+  return `<g transform="translate(${x} ${y})" role="img" aria-label="${side} domino ${first} ${second}">
+    ${arriving ? `<g class="arriving-domino">${faceArt}${mark}${ring}</g>` : faceArt+mark}</g>`;
+}
+
+function cueOpponentMove(seat, side, index) {
+  if (document.hidden || els.appShell.classList.contains("hidden") || typeof els.board.animate !== "function") return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  opponentMove = { seat, side, index, reduced, start: performance.now(), duration: reduced ? 350 : 610 };
+}
+
+function clearOpponentMove() {
+  const move = opponentMove;
+  if (!move) return;
+  opponentMove = null;
+  move.flight?.cancel();
+  move.halo?.cancel();
+  const piece = els.boardArt.querySelector(".arriving-domino");
+  piece?.querySelector(".arrival-ring")?.remove();
+  piece?.classList.remove("arriving-domino");
+  els.playersList.children[move.seat]?.classList.remove("played-from");
+  if (state.rematchAvailable || state.roundResult || state.roundPending) {
+    if (!state.started && state.rematchAvailable) els.appShell.classList.add("setup-only");
+    renderRematch();
+  }
+}
+
+function animateOpponentMove(scene, tile) {
+  const move = opponentMove;
+  if (!move) return;
+  const elapsed = performance.now() - move.start;
+  const piece = els.boardArt.querySelector(".arriving-domino");
+  if (!tile || !piece || elapsed >= move.duration || !els.board.clientWidth) {
+    clearOpponentMove();
+    return;
+  }
+  // The board can redraw while a finger is choosing an end. Resume the same
+  // flight at its elapsed time and use the newly measured landing position.
+  move.flight?.cancel();
+  move.halo?.cancel();
+  if (!move.reduced) {
+    const board = els.board.getBoundingClientRect();
+    const row = els.playersList.children[move.seat].getBoundingClientRect();
+    const bound = (p, size, pad) => Math.max(pad, Math.min(size - pad, p));
+    const sx = bound(row.left + row.width / 2 - board.left, board.width, tile.width * scene.scale / 2 + 4);
+    const sy = bound(row.top + row.height / 2 - board.top, board.height, tile.height * scene.scale / 2 + 4);
+    const dx = (sx - scene.offsetX) / scene.scale - tile.cx, dy = (sy - scene.offsetY) / scene.scale - tile.cy;
+    const tilt = dx < 0 ? -8 : 8;
+    move.flight = piece.animate([
+      { transform: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(.94)`, easing: "cubic-bezier(.24,.62,.28,1)" },
+      { transform: "none", offset: 0.72 }, { transform: "none" },
+    ], move.duration);
+    move.flight.currentTime = elapsed;
+  }
+  const halo = piece.querySelector(".arrival-ring").animate(move.reduced
+    ? [{opacity: 1}, {opacity: 1, offset: .6}, {opacity: 0}]
+    : [{opacity: 0}, {opacity: 0, offset: .45}, {opacity: 1, offset: .72}, {opacity: 0}], move.duration);
+  move.halo = halo;
+  halo.currentTime = elapsed;
+  halo.onfinish = () => { if (opponentMove === move && move.halo === halo) clearOpponentMove(); };
+}
+
+function renderBoard(moves = selectedMoves(tileDrag?.ghost ? tileDrag.tileId : state.selectedId)) {
+  const board = state.board;
+  const w = els.board.clientWidth || 620, h = els.board.clientHeight || 360;
+  const ends = {};
+  els.boardTargets.innerHTML = "";
+  els.emptyBoard.classList.toggle("hidden", Boolean(board.spinner) || moves.length > 0);
+  if (!board.spinner) {
+    clearOpponentMove();
+    els.boardArt.innerHTML = "";
+    els.openingHint.textContent = state.round === 1 ? "The highest double opens the round." : "Any tile can open this round.";
+    ends.right = { x: w / 2, y: h / 2 };
+  } else {
+    if (boardLayoutCache?.board !== board || boardLayoutCache.w !== w || boardLayoutCache.h !== h) {
+      const sameTable = boardLayoutCache?.board.spinner === board.spinner
+        && Math.abs(boardLayoutCache.w - w) < 36 && Math.abs(boardLayoutCache.h - h) < 80;
+      boardLayoutCache = { board, w, h, scene: layoutBoard(board, w, h, sameTable ? boardLayoutCache.scene.route : null) };
+    }
+    const { scene } = boardLayoutCache;
+    Object.assign(ends, scene.ends);
+    const scoring = showScoringEnds ? scoringFaces(board) : [];
+    const lines = moves.map(({ side }) => ends[side]).filter(Boolean).map(p =>
+      `<path d="M${p.fromX} ${p.fromY}L${p.x} ${p.y}" stroke="#ffe28b" stroke-width="2" stroke-dasharray="3 2"/>`).join("");
+    const arriving = opponentMove && scene.tiles.find(t => t.side === opponentMove.side && t.index === opponentMove.index);
+    const settled = arriving ? scene.tiles.filter(t => t !== arriving) : scene.tiles;
+    els.boardArt.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Played dominoes"
+      viewBox="0 0 ${w} ${h}" fill="#19201c">${lines}<g transform="translate(${scene.offsetX} ${scene.offsetY}) scale(${scene.scale})">
+      ${settled.map(t => boardTileMarkup(t, scoring)).join("")}${arriving ? boardTileMarkup(arriving, scoring, true) : ""}</g></svg>`;
+    animateOpponentMove(scene, arriving);
+  }
+  for (const { side, points, label, tileId } of moves) {
+    const end = ends[side];
+    if (!end) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "board-end";
+    button.dataset.side = side;
+    button.style.left = end.x + "px";
+    button.style.top = end.y + "px";
+    button.setAttribute("aria-label", label + " on the board");
+    button.title = label;
+    button.textContent = points ? "+" + points : board.spinner ? "+" : "Open";
+    button.addEventListener("click", () => playSelectedEnd(side, tileId));
+    els.boardTargets.append(button);
+  }
+  if (tileDrag?.ghost) markDropTarget(tileDrag);
+}
+
+function renderSpinnerChoice() {
+  const choosing = !state.needsHandoff && needsSpinnerChoice();
+  els.boardActions.classList.toggle("hidden", choosing);
+  els.spinnerChoice.classList.toggle("hidden", !choosing);
+  els.spinnerOptions.innerHTML = "";
+  if (!choosing) return;
+  const board = state.board, waiting = waitingOnline();
+  els.spinnerQuestion.textContent = waiting ? `Waiting for ${currentPlayer().name} to identify the spinner` : "Which double was played first?";
+  for (const { side, index, tile } of legacySpinners(board)) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "end-btn";
+    button.textContent = `${tile.left}|${tile.right}`;
+    button.setAttribute("aria-label", `Use ${button.textContent} as the spinner`);
+    button.disabled = waiting;
+    button.addEventListener("click", () => {
+      if (state.board !== board || waitingOnline() || state.needsHandoff || !needsSpinnerChoice()) return;
+      state.board = centerOnDouble(board, side, index);
+      state.selectedId = null;
+      render(`${tile.left}|${tile.right} is the spinner.`);
+    });
+    els.spinnerOptions.append(button);
+  }
 }
 
 function renderHand() {
-  els.hand.innerHTML = "";
   if (!state.started) {
+    renderedRack = null;
     els.hand.innerHTML = state.players.length
       ? '<div class="message">Start a new table when you are ready for a rematch.</div>'
       : '<div class="message">Sign in every player to start the table.</div>';
     return;
   }
   if (state.needsHandoff) {
+    renderedRack = null;
     els.hand.innerHTML = '<div class="message">Hand hidden until the next player is ready.</div>';
     return;
   }
 
-  currentPlayer().hand.forEach((tile) => {
-    const playable = canPlay(tile);
-    const tileEl = dominoElement(tile, {
-      selectable: playable,
-      selected: tile.id === state.selectedId,
-      muted: !playable,
-    });
-    tileEl.addEventListener("click", () => selectTile(tile));
-    els.hand.append(tileEl);
+  const handOwner = state.computerGame ? state.players[0]
+    : state.online.roomCode && state.sessionPlayer ? state.players[onlineSeat()] : currentPlayer();
+  const hand = handOwner?.hand;
+  if (!hand || renderedRack !== hand) {
+    els.hand.innerHTML = "";
+    renderedRack = hand || null;
+  }
+  if (!hand) return;
+  // Keep tiles in place across opponent turns, including in a scrolled rack.
+  const buttons = new Map([...els.hand.children].map(b => [b.dataset.tileId, b]));
+  const ids = new Set(hand.map(t => t.id));
+  for (const [id, button] of buttons) if (!ids.has(id)) button.remove();
+  hand.forEach((tile, i) => {
+    const playable = !state.roundPending && !isComputerTurn() && !waitingOnline() && canPlay(tile);
+    const selected = tile.id === state.selectedId;
+    let tileEl = buttons.get(tile.id);
+    if (!tileEl) {
+      tileEl = dominoElement(tile);
+      tileEl.dataset.tileId = tile.id;
+      tileEl.addEventListener("click", () => selectTile(tile));
+      tileEl.addEventListener("pointerdown", event => beginTileGesture(event, tileEl, tile.id));
+    }
+    tileEl.className = `domino ${playable ? "selectable" : "muted"}${selected ? " selected" : ""}`;
+    tileEl.setAttribute("aria-pressed", String(selected));
+    tileEl.disabled = !playable;
+    if (els.hand.children[i] !== tileEl) {
+      els.hand.insertBefore(tileEl, els.hand.children[i] || null);
+    }
+  });
+  updateHandScroll();
+}
+
+function selectedMoves(tileId = state.selectedId) {
+  if (!state.started || state.needsHandoff || state.roundPending || isComputerTurn() || waitingOnline()) return [];
+  const selected = currentPlayer()?.hand.find((tile) => tile.id === tileId);
+  if (!selected) return [];
+  const opening = !state.board.spinner;
+  return (opening ? ["right"] : playableSides()).filter(side => canPlay(selected, side)).map(side => {
+    const points = boardScore(boardAfterPlay(selected, side));
+    const action = opening ? "Open round" : `Play ${side}`;
+    return { side, points, tileId: selected.id, label: points ? `${action} for ${points} points` : action };
   });
 }
 
-function renderActions() {
-  const selected = currentPlayer()?.hand.find((tile) => tile.id === state.selectedId);
-  const noGame = !state.started || state.needsHandoff;
+function playSelectedEnd(side, tileId = state.selectedId) {
+  if (state.selectedId === tileId) playHandEnd(tileId, side);
+}
+
+function playHandEnd(tileId, side) {
+  if (!selectedMoves(tileId).some(move => move.side === side)) return false;
+  playTile(tileId, side);
+  return true;
+}
+
+function renderActions(moves = selectedMoves()) {
+  els.boardWrap.classList.toggle("has-moves", moves.length > 0);
+  els.boardWrap.classList.toggle("choosing-spinner", needsSpinnerChoice());
+  els.drawBtn.classList.toggle("hidden", state.roundPending);
+  els.passBtn.classList.toggle("hidden", state.roundPending);
+  const noGame = !state.started || state.needsHandoff || state.roundPending || isComputerTurn() || waitingOnline() || needsSpinnerChoice();
   const playerCanPlay = currentPlayer() ? hasPlayable(currentPlayer()) : false;
   els.drawBtn.disabled = noGame || playerCanPlay || state.boneyard.length === 0;
   els.passBtn.disabled = noGame || playerCanPlay || state.boneyard.length > 0;
-  els.leftEndBtn.disabled = noGame || !selected || !canPlay(selected, "left");
-  els.rightEndBtn.disabled = noGame || !selected || !canPlay(selected, "right");
-  els.topEndBtn.disabled = noGame || !selected || !canPlay(selected, "top");
-  els.bottomEndBtn.disabled = noGame || !selected || !canPlay(selected, "bottom");
-  if (!state.board.spinner && selected) {
-    els.leftEndBtn.disabled = true;
-    els.topEndBtn.disabled = true;
-    els.bottomEndBtn.disabled = true;
-    els.rightEndBtn.disabled = false;
-    els.rightEndBtn.textContent = "Open round";
-  } else {
-    els.rightEndBtn.textContent = "Play right";
+  for (const side of tableSides) {
+    const button = els[`${side}EndBtn`];
+    const move = moves.find(m => m.side === side);
+    button.disabled = !move;
+    button.hidden = !move;
+    button.textContent = !state.board.spinner && move ? "Open" : side[0].toUpperCase() + side.slice(1);
+    button.dataset.points = move?.points ? `+${move.points}` : "";
+    button.setAttribute("aria-label", move?.label || `Play ${side}`);
   }
 }
 
@@ -1392,14 +2010,67 @@ function renderChallenge() {
   els.acceptChallengeBtn.textContent = next ? `${next.name} accepts` : "Start game";
 }
 
+function closeResultDialog() {
+  if (els.rematchOverlay.open) els.rematchOverlay.close();
+  els.rematchOverlay.classList.add("hidden");
+  els.resultDetails.hidden = true;
+  els.resultHands.innerHTML = "";
+  displayedResultId = null;
+}
+
 function renderRematch() {
-  els.rematchOverlay.classList.toggle("hidden", !state.rematchAvailable);
-  if (state.rematchAvailable) {
-    const winner = [...state.players].sort((a, b) => b.score - a.score)[0];
-    els.rematchTitle.textContent = winner
-      ? `${winner.name} wins. Rematch?`
-      : "Play again?";
+  const final = state.rematchAvailable;
+  const round = final ? state.round : state.round - 1;
+  const result = state.roundResult?.round === round ? state.roundResult : null;
+  const review = state.started && (state.roundPending || result) && reviewedResultId !== (result?.id || String(round));
+  els.nextRoundBtn.disabled = !review;
+  if ((!final && !review) || (opponentMove && !els.rematchOverlay.open)) {
+    closeResultDialog();
+    return;
   }
+  const winner = result ? result.hands[result.winner] : final && [...state.players].sort((a,b) => b.score-a.score)[0];
+  els.resultRound.textContent = final ? `Table complete · Round ${round}` : `Round ${round} complete`;
+  els.rematchTitle.textContent = final ? (winner ? `${winner.name} wins. Rematch?` : "Play again?")
+    : !result ? "Round complete" : result.ending === "blocked" ? `${winner.name} wins the blocked round` : `${winner.name} went out`;
+  els.resultDetails.hidden = !result;
+  if (!result || result.id !== displayedResultId) els.resultHands.innerHTML = "";
+  // Room updates can arrive while someone is reading. Leave the revealed racks in place.
+  if (result && result.id !== displayedResultId) {
+    const added = result.playPoints + result.bonus;
+    const pips = result.hands.reduce((sum, hand, seat) => seat === result.winner ? sum
+      : sum + (hand.tiles || []).reduce((total, tile) => total + tileValue(tile), 0), 0);
+    els.resultPlayRow.hidden = result.ending === "blocked";
+    els.resultPlay.textContent = `+${result.playPoints}`;
+    els.resultBonusRow.hidden = result.ending === "target";
+    els.resultBonusLabel.textContent = `Hand bonus (${pips} ${pips === 1 ? "pip" : "pips"}, rounded)`;
+    els.resultBonus.textContent = `+${result.bonus}`;
+    els.resultAdded.textContent = `+${added}`;
+    els.resultScore.textContent = `${winner.name}'s match score: ${result.score - added} to ${result.score}`;
+    result.hands.forEach((hand, seat) => {
+      const row = document.createElement("div"), name = document.createElement("strong"), rack = document.createElement("div");
+      row.className = "result-hand";
+      const mine = state.computerGame ? seat === 0 : state.online.roomCode && state.sessionPlayer
+        && accountKey(hand.name) === accountKey(state.sessionPlayer.name);
+      name.textContent = hand.name + (mine ? " (you)" : "");
+      rack.className = "result-rack";
+      for (const tile of hand.tiles || []) {
+        const face = dominoElement(tile, false);
+        face.className = "domino result-tile";
+        rack.append(face);
+      }
+      if (!hand.tiles?.length) rack.textContent = "No tiles left";
+      row.append(name, rack);
+      els.resultHands.append(row);
+    });
+  }
+  displayedResultId = result?.id ?? null;
+  els.newSetupBtn.textContent = final ? "New setup" : "Save and leave";
+  els.nextRoundBtn.textContent = state.online.roomCode ? "Continue" : "Deal next round";
+  els.nextRoundBtn.classList.toggle("hidden", final);
+  els.rematchBtn.classList.toggle("hidden", !final);
+  els.rematchOverlay.classList.remove("hidden");
+  closeTableDetails();
+  if (!els.rematchOverlay.open) els.rematchOverlay.showModal();
 }
 
 function renderCredentials() {
@@ -1444,7 +2115,7 @@ function renderCredentials() {
     passwordInput.placeholder = "Password";
     passwordInput.autocomplete = "current-password";
     passwordInput.dataset.field = "password";
-    passwordInput.value = current?.password || session?.password || "";
+    passwordInput.value = current?.password || "";
 
     const emailInput = document.createElement("input");
     emailInput.type = "email";
@@ -1476,30 +2147,145 @@ function renderSignedInSeat() {
   if (!els.signedInSeat) return;
   const playerName = state.sessionPlayer?.name || "Player 1";
   const seatCount = Number(els.playerCount.value);
-  els.signedInSeat.innerHTML = `
-    <strong>${playerName}</strong>
-    <span>${seatCount - 1} open ${seatCount === 2 ? "seat" : "seats"}</span>
-  `;
+  els.signedInSeat.innerHTML = "";
+  const name = document.createElement("strong");
+  name.textContent = playerName;
+  const seats = document.createElement("span");
+  const label = state.computerGame ? "computer opponent" : "open seat";
+  seats.textContent = `${seatCount - 1} ${label}${seatCount === 2 ? "" : "s"}`;
+  els.signedInSeat.append(name, seats);
 }
 
 function selectTile(tile) {
-  if (!canPlay(tile)) return;
+  if (!state.started || state.roundPending || isComputerTurn() || waitingOnline() || !canPlay(tile)) return;
   state.selectedId = state.selectedId === tile.id ? null : tile.id;
-  render(`${currentPlayer().name}, choose an end for ${tile.left}|${tile.right}.`);
+  render(state.selectedId ? `${currentPlayer().name}, choose an end for ${tile.left}|${tile.right}.` : "", false);
 }
 
-function dominoElement(tile, options = {}) {
-  const el = document.createElement("button");
-  el.type = "button";
-  el.className = [
-    "domino",
-    options.horizontal ? "horizontal" : "",
-    options.selectable ? "selectable" : "",
-    options.selected ? "selected" : "",
-    options.muted ? "muted" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+function handScrollAxis() {
+  if (els.hand.scrollWidth > els.hand.clientWidth + 1) return "x";
+  if (els.hand.scrollHeight > els.hand.clientHeight + 1) return "y";
+  return null;
+}
+
+function updateHandScroll() {
+  const scrolls = Boolean(handScrollAxis());
+  els.hand.classList.toggle("hand-scrolls", scrolls);
+  els.hand.tabIndex = scrolls ? 0 : -1;
+}
+
+function beginTileGesture(event, source, tileId) {
+  if (tileDrag || event.isPrimary === false || event.button !== 0 || source.disabled) return;
+  const moves = selectedMoves(tileId);
+  if (!moves.length) return;
+  tileDrag = { id: event.pointerId, type: event.pointerType, source, tileId, moves,
+    board: state.board, player: currentPlayer(), axis: handScrollAxis(),
+    startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, ghost: null };
+}
+
+const ghostGap = 8;
+
+function boardDropSide(drag) {
+  const rect = els.board.getBoundingClientRect();
+  const sides = drag.moves.map(m => m.side);
+  let x = drag.x - rect.left, y = drag.y - rect.top;
+  if (x < 0 || x > rect.width || y < 0 || y > rect.height) {
+    // Pointer capture reports the rack tile as the event target even while dragging over a control.
+    const under = document.elementFromPoint?.(drag.x, drag.y);
+    const button = under?.closest("button");
+    if (button) return sides.find(s => els[s + "EndBtn"] === button) ?? null;
+    if (!under || under.closest(".hand-zone")) return null;
+    if (under.closest(".board-wrap")) {
+      x = Math.max(0, Math.min(rect.width, x));
+      y = Math.max(0, Math.min(rect.height, y));
+    }
+  }
+  return dropSideAt(state.board, boardLayoutCache?.scene, sides, x, y, rect.width, rect.height,
+    { lift: drag.lift, previous: drag.side });
+}
+
+function markDropTarget(drag) {
+  drag.side = boardDropSide(drag);
+  for (const button of els.boardTargets.children) {
+    button.classList.toggle("drop-ready", button.dataset.side === drag.side);
+  }
+  drag.ghost.classList.toggle("over-end", Boolean(drag.side));
+  const lift = drag.type === "touch" || drag.side ? `calc(-100% - ${ghostGap}px)` : "-65%";
+  drag.ghost.style.transform = `translate3d(${drag.x}px, ${drag.y}px, 0) translate(-50%, ${lift})`;
+}
+
+function moveTileGesture(event) {
+  const drag = tileDrag;
+  if (!drag || event.pointerId !== drag.id) return;
+  if (!event.buttons || currentPlayer() !== drag.player || state.board !== drag.board) return endTileGesture();
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  if (!drag.ghost) {
+    const dx = Math.abs(drag.x - drag.startX), dy = Math.abs(drag.y - drag.startY);
+    if (Math.hypot(dx, dy) < (drag.type === "touch" ? 9 : 5)) return;
+    // A swipe along an overflowing rack belongs to the browser; a pull toward the table lifts the tile.
+    if (drag.type === "touch" && (drag.axis === "x" && dx > dy || drag.axis === "y" && dy > dx)) {
+      endTileGesture(false);
+      return;
+    }
+    try { drag.source.setPointerCapture(event.pointerId); } catch { /* Window listeners still track the pointer. */ }
+    const ghost = document.createElement("div");
+    ghost.className = "domino drag-ghost";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.innerHTML = drag.source.innerHTML;
+    drag.ghost = ghost;
+    document.body.append(ghost);
+    drag.lift = drag.type === "touch" ? ghost.offsetHeight / 2 + ghostGap : 0;
+    document.body.classList.add("dragging-domino");
+    drag.source.classList.add("drag-origin");
+    renderActions(drag.moves);
+    renderBoard(drag.moves);
+  } else {
+    markDropTarget(drag);
+  }
+  if (event.cancelable) event.preventDefault();
+}
+
+function endTileGesture(redraw = true, blockClick = true) {
+  const drag = tileDrag;
+  if (!drag) return;
+  tileDrag = null;
+  if (blockClick) ignoreDragClick = true;
+  if (!drag.ghost) return;
+  drag.ghost.remove();
+  document.body.classList.remove("dragging-domino");
+  drag.source.classList.remove("drag-origin");
+  if (drag.source.hasPointerCapture?.(drag.id)) drag.source.releasePointerCapture(drag.id);
+  if (redraw) {
+    const moves = selectedMoves();
+    renderBoard(moves);
+    renderActions(moves);
+  }
+}
+
+function releaseTileGesture(event) {
+  const drag = tileDrag;
+  if (!drag || drag.id !== event.pointerId) return;
+  if (!drag.ghost) {
+    const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    endTileGesture(false, moved >= (drag.type === "touch" ? 9 : 5));
+    return;
+  }
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  markDropTarget(drag);
+  const current = drag.player === currentPlayer() && drag.board === state.board;
+  endTileGesture(false);
+  if (current && drag.side && playHandEnd(drag.tileId, drag.side)) return;
+  const moves = selectedMoves();
+  renderBoard(moves);
+  renderActions(moves);
+}
+
+function dominoElement(tile, interactive = true) {
+  const el = document.createElement(interactive ? "button" : "div");
+  if (interactive) el.type = "button";
+  else el.setAttribute("role", "img");
   el.setAttribute("aria-label", `Domino ${tile.left} ${tile.right}`);
   el.innerHTML = `
     ${halfMarkup(tile.left)}
@@ -1507,32 +2293,6 @@ function dominoElement(tile, options = {}) {
     ${halfMarkup(tile.right)}
   `;
   return el;
-}
-
-function branchElement(className, tiles, side) {
-  const branch = document.createElement("div");
-  branch.className = `branch ${className}`;
-  const displayTiles = side === "left" || side === "top"
-    ? [...tiles].reverse().map(flipTile)
-    : tiles;
-  displayTiles.forEach((tile) => {
-    const branchIsHorizontal = side === "left" || side === "right";
-    const isDouble = tile.left === tile.right;
-    branch.append(dominoElement(tile, { horizontal: isDouble ? !branchIsHorizontal : branchIsHorizontal }));
-  });
-  return branch;
-}
-
-function spinnerElement() {
-  const slot = document.createElement("div");
-  slot.className = "spinner-slot";
-  const openerIsDouble = state.board.spinner.left === state.board.spinner.right;
-  slot.append(dominoElement(state.board.spinner, { horizontal: !openerIsDouble }));
-  return slot;
-}
-
-function flipTile(tile) {
-  return { left: tile.right, right: tile.left };
 }
 
 function halfMarkup(value) {
@@ -1546,29 +2306,91 @@ els.authPassword.addEventListener("keydown", (event) => {
 });
 els.chooseDominoesBtn.addEventListener("click", chooseDominoes);
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
-els.continueGameBtn.addEventListener("click", continueSavedGame);
-els.startNewGameBtn.addEventListener("click", showNewGameSetup);
+els.continueGameBtn.addEventListener("click", () => continueSavedGame());
+window.addEventListener?.("storage", (event) => {
+  if (event.key === accountStorageKey || event.key === null) checkDeviceLogin();
+  if (state.sessionPlayer && !els.gameHub.classList.contains("hidden")) renderGameHub();
+});
+window.addEventListener?.("pageshow", checkDeviceLogin);
+els.startNewGameBtn.addEventListener("click", () => showNewGameSetup());
+els.shelfComputerBtn.addEventListener("click", openComputerMatch);
+els.computerGameBtn.addEventListener("click", openComputerMatch);
+els.cancelSetupBtn.addEventListener("click", resetToSetup);
+els.leaveComputerBtn.addEventListener("click", resetToSetup);
+els.tableDetailsBtn.addEventListener("click", openTableDetails);
+els.tableDialog.addEventListener("close", restoreRoomPanel);
+els.tableLeaveBtn.addEventListener("click", resetToSetup);
 els.backToShelfBtn.addEventListener("click", showLobby);
-els.signOutBtn.addEventListener("click", showAuth);
+els.signOutBtn.addEventListener("click", signOut);
 els.newGameBtn.addEventListener("click", startPlatformGame);
 els.createOnlineRoomBtn.addEventListener("click", createOnlineRoom);
 els.joinOnlineRoomBtn.addEventListener("click", joinOnlineRoom);
 els.copyOnlineLinkBtn.addEventListener("click", copyOnlineLink);
 els.showInviteQrBtn.addEventListener("click", showInviteQRCode);
-els.closeQrBtn.addEventListener("click", () => els.qrOverlay.classList.add("hidden"));
+els.shareLinkBtn.addEventListener("click", shareDisplayedLink);
+els.closeQrBtn.addEventListener("click", () => els.qrOverlay.close());
 els.playerCount.addEventListener("change", () => {
   renderSignedInSeat();
+  club?.setup();
   if (els.playerCredentials.children.length) renderCredentials();
 });
 els.drawBtn.addEventListener("click", drawTile);
 els.passBtn.addEventListener("click", passTurn);
-els.leftEndBtn.addEventListener("click", () => state.selectedId && playTile(state.selectedId, "left"));
-els.rightEndBtn.addEventListener("click", () => state.selectedId && playTile(state.selectedId, "right"));
-els.topEndBtn.addEventListener("click", () => state.selectedId && playTile(state.selectedId, "top"));
-els.bottomEndBtn.addEventListener("click", () => state.selectedId && playTile(state.selectedId, "bottom"));
-els.revealBtn.addEventListener("click", () => {
+els.nextRoundBtn.addEventListener("click", () => {
+  if (!state.started || !els.rematchOverlay.open) return;
+  reviewedResultId = state.roundResult?.id || String(state.round - 1);
+  if (club?.match) {
+    if (state.roundPending) { reviewedResultId=null; return club.move({type:"next"}); }
+    club.review(reviewedResultId); renderRematch(); return;
+  }
+  if (state.roundPending && (!state.online.roomCode || (dealTimer === null && onlineSeat() === state.current))) startRound();
+  else {
+    saveCurrentGame();
+    renderRematch();
+  }
+});
+els.rematchOverlay.addEventListener("cancel", event => event.preventDefault());
+window.addEventListener?.("pointerdown", event => {
+  ignoreDragClick = false;
+  if (tileDrag && tileDrag.id !== event.pointerId) endTileGesture();
+}, true);
+window.addEventListener?.("pointermove", moveTileGesture, { passive: false });
+window.addEventListener?.("pointerup", releaseTileGesture);
+const cancelPointer = event => { if (tileDrag?.id === event.pointerId) endTileGesture(); };
+window.addEventListener?.("pointercancel", cancelPointer);
+els.hand.addEventListener("lostpointercapture", cancelPointer);
+window.addEventListener?.("blur", () => endTileGesture());
+document.addEventListener?.("visibilitychange", () => {
+  if (document.hidden) { clearOpponentMove(); endTileGesture(); }
+  else checkDeviceLogin();
+});
+window.addEventListener?.("keydown", event => {
+  if (event.key === "Escape" && tileDrag) { event.preventDefault(); endTileGesture(); }
+});
+window.addEventListener?.("click", event => {
+  if (ignoreDragClick && event.detail > 0) {
+    ignoreDragClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
+for (const side of tableSides) els[side + "EndBtn"].addEventListener("click", () => playSelectedEnd(side));
+els.scoreToggle.addEventListener("click", () => {
+  if (!state.board.spinner) return;
+  showScoringEnds = !showScoringEnds;
+  renderBoardScore();
+  renderBoard();
+});
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(() => { if (state.started && els.board.clientWidth) renderBoard(); }).observe(els.board);
+  new ResizeObserver(updateHandScroll).observe(els.hand);
+} else {
+  window.addEventListener?.("resize", () => { if (state.started) { updateHandScroll(); renderBoard(); } });
+}
+els.revealBtn.addEventListener("click", async () => {
   const player = currentPlayer();
-  if (player?.password && els.handoffPassword.value !== player.password) {
+  const credential = player?.password ? {password:player.password} : player && readAccounts()[accountKey(player.name)];
+  if (credential && !await deviceMatches(credential,els.handoffPassword.value).catch(()=>false)) {
     els.handoffError.textContent = "Password does not match.";
     els.handoffPassword.select();
     return;
@@ -1587,7 +2409,7 @@ els.handoffPassword.addEventListener("keydown", (event) => {
 
 renderSignedInSeat();
 render("Sign in to choose a game.");
-showAuth();
+openPlatform();
 
 if (typeof URL !== "undefined") {
   const inviteRoom = normalizeRoomCode(new URL(window.location.href || "http://localhost/").searchParams.get("room") || "");

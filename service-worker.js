@@ -1,43 +1,61 @@
-const cacheName = "kevins-games-dominoes-v1";
-const appShell = [
+const scope = self.registration.scope;
+const cachePrefix = `kevins-games-shell:${scope}:`;
+const cacheName = cachePrefix + "17";
+const shellURLs = new Set([
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./board-layout.js",
+  "./table-rules.js",
+  "./club.js",
+  "./club-config.js",
+  "./vendor/qr.js",
   "./online-config.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-];
+].map((path) => new URL(path, scope).href));
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(cacheName).then((cache) => cache.addAll(appShell)),
-  );
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll([...shellURLs].map((url) => new Request(url, { cache: "reload" })));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== cacheName).map((key) => caches.delete(key))),
-    ),
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    const obsolete = keys.filter((key) => key === "kevins-games-dominoes-v1"
+      || (key.startsWith(cachePrefix) && key !== cacheName));
+    await Promise.all(obsolete.map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  url.search = "";
+  if (!shellURLs.has(url.href)) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        const copy = response.clone();
-        caches.open(cacheName).then((cache) => cache.put(event.request, copy));
-        return response;
-      });
-    }),
-  );
+  event.respondWith((async () => {
+    let response;
+    try {
+      response = await fetch(event.request, { cache: "no-cache" });
+    } catch (error) {
+      const saved = await caches.match(url.href, { cacheName });
+      if (saved) return saved;
+      throw error;
+    }
+    if (response.ok && !response.redirected) {
+      const copy = response.clone();
+      // A full device cache should never prevent the online game from opening.
+      event.waitUntil(caches.open(cacheName).then((cache) => cache.put(url.href, copy)).catch(() => {}));
+    }
+    return response;
+  })());
 });

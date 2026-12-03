@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#1f6b4d" />
     <meta name="description" content="Kevin's Games lets friends choose games, challenge opponents, and continue open matches." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -43,12 +43,19 @@
           Password
           <input id="authPassword" type="password" autocomplete="current-password" />
         </label>
-        <label id="authEmailRow">
+        <label id="authEmailRow" class="hidden">
           Recovery email
           <input id="authEmail" type="email" autocomplete="email" />
         </label>
+        <label class="toggle-row">
+          <input id="authRemember" type="checkbox" autocomplete="off" />
+          Remember me on this device
+        </label>
         <div id="authMessage" class="form-error" role="status" aria-live="polite"></div>
         <button id="authSubmitBtn" class="primary-btn">Continue</button>
+        <button id="forgotBtn" class="text-command" hidden>Forgot password?</button>
+        <button id="deviceModeBtn" class="text-command" hidden>Use a device account</button>
+        <p id="accountScope" class="hub-status"></p>
       </div>
     </section>
 
@@ -58,11 +65,14 @@
           <span id="lobbyPlayer">Signed in</span>
           <strong>Game shelf</strong>
         </div>
+        <p id="lobbyNotice" class="hub-status" role="status"></p>
+        <button id="shelfInvites" class="secondary-btn" hidden></button>
         <button id="chooseDominoesBtn" class="game-tile">
           <strong>Dominoes</strong>
           <span>Open games and new matches</span>
         </button>
-        <button id="showAppQrBtn" class="secondary-btn">Show app QR</button>
+        <button id="shelfComputerBtn" class="primary-btn">Play against computer</button>
+        <button id="showAppQrBtn" class="secondary-btn">Share Kevin's Games</button>
         <button id="signOutBtn" class="secondary-btn">Sign out</button>
       </div>
     </section>
@@ -74,8 +84,10 @@
           <strong>Open games</strong>
         </div>
         <div id="openGamesList" class="open-games-list"></div>
+        <p id="hubStatus" class="hub-status" role="status"></p>
         <button id="continueGameBtn" class="secondary-btn">Continue selected game</button>
-        <button id="startNewGameBtn" class="primary-btn">Start new game</button>
+        <button id="computerGameBtn" class="primary-btn">Play against computer</button>
+        <button id="startNewGameBtn" class="secondary-btn">Start game with friends</button>
         <button id="backToShelfBtn" class="secondary-btn">Back to games</button>
       </div>
     </section>
@@ -117,11 +129,14 @@
             Hide hands between turns
           </label>
           <div id="signedInSeat" class="signed-in-seat" aria-live="polite"></div>
+          <div id="friendNames" hidden></div>
+          <p id="challengeMessage" class="form-error" role="status" hidden></p>
           <div id="playerCredentials" class="player-credentials" aria-label="Player logins"></div>
           <button id="newGameBtn" class="primary-btn">Start new game</button>
+          <button id="cancelSetupBtn" class="secondary-btn">Back to Dominoes</button>
         </section>
 
-        <section class="panel online-panel">
+        <section id="roomPanel" class="panel online-panel">
           <div class="section-title">
             <span>Online</span>
             <strong id="onlineStatus">Not configured</strong>
@@ -138,12 +153,14 @@
           <button id="showInviteQrBtn" class="secondary-btn">Show invite QR</button>
         </section>
 
-        <section class="panel">
+        <section id="scoresPanel" class="panel players-panel">
           <div class="section-title">
-            <span>Friends</span>
+            <span>Players</span>
             <strong id="roomCode">LOCAL-742</strong>
           </div>
           <div id="playersList" class="players-list"></div>
+          <button id="tableDetailsBtn" class="secondary-btn" type="button" aria-label="Table details" aria-haspopup="dialog" aria-controls="tableDialog" title="Table details">Table</button>
+          <button id="leaveComputerBtn" class="secondary-btn">Save and leave</button>
         </section>
 
         <section class="panel next-games">
@@ -158,10 +175,11 @@
       </aside>
 
       <main class="table-area">
+        <section class="board-wrap" aria-label="Domino board">
         <header class="topbar">
           <div>
             <p id="roundLabel">Round 1</p>
-            <h2 id="statusTitle">Start a table</h2>
+            <h2 id="statusTitle" aria-live="polite" aria-atomic="true">Start a table</h2>
           </div>
           <div class="table-stats">
             <div>
@@ -175,23 +193,31 @@
           </div>
         </header>
 
-        <section class="board-wrap" aria-label="Domino board">
-          <div class="board-score" aria-live="polite">
+          <div id="boardActions" class="board-actions" role="group" aria-label="Play selected tile">
+            <button id="leftEndBtn" class="end-btn" disabled>Left</button>
+            <button id="rightEndBtn" class="end-btn" disabled>Right</button>
+            <button id="topEndBtn" class="end-btn" disabled>Top</button>
+            <button id="bottomEndBtn" class="end-btn" disabled>Bottom</button>
+          </div>
+          <div id="spinnerChoice" class="spinner-choice hidden" role="group" aria-labelledby="spinnerQuestion">
+            <strong id="spinnerQuestion">Which double was played first?</strong>
+            <div id="spinnerOptions" class="spinner-options"></div>
+          </div>
+          <button id="scoreToggle" type="button" class="board-score" aria-expanded="false" aria-controls="scoreEquation" title="Show scoring ends">
             <span>End score</span>
             <strong id="boardScoreTotal">--</strong>
             <small id="boardScoreHint">No tiles</small>
-          </div>
-          <div class="board-ribbon">
-            <button id="topEndBtn" class="end-btn top-end" disabled>Play top</button>
-            <button id="leftEndBtn" class="end-btn" disabled>Play left</button>
-            <div id="board" class="board"></div>
-            <button id="rightEndBtn" class="end-btn" disabled>Play right</button>
-            <button id="bottomEndBtn" class="end-btn bottom-end" disabled>Play bottom</button>
+          </button>
+          <div id="scoreEquation" class="score-equation" role="status" hidden></div>
+          <div id="board" class="board">
+            <div id="boardArt" class="board-art"></div>
+            <div id="boardTargets" class="board-targets" role="group" aria-label="Play on the board"></div>
           </div>
           <div id="emptyBoard" class="empty-board">
             <strong>Ready for the first tile</strong>
-            <span>The highest double opens the round.</span>
+            <span id="openingHint">The highest double opens the round.</span>
           </div>
+          <p id="lastPlayLine" class="last-play" hidden></p>
         </section>
 
         <section class="hand-zone" aria-label="Current player hand">
@@ -201,14 +227,41 @@
               <h3 id="currentPlayer">Player 1</h3>
             </div>
             <div class="action-row">
-              <button id="drawBtn" class="secondary-btn">Draw</button>
+              <button id="drawBtn" class="secondary-btn">Draw<span id="drawStock"></span></button>
               <button id="passBtn" class="secondary-btn">Pass</button>
             </div>
           </div>
-          <div id="hand" class="hand"></div>
+          <div id="hand" class="hand" role="group" aria-label="Hand tiles"></div>
         </section>
       </main>
     </div>
+
+    <dialog id="resetDialog" class="table-dialog" aria-labelledby="resetTitle">
+      <form id="resetForm" class="table-dialog-body">
+        <h2 id="resetTitle">Reset password</h2>
+        <label id="resetNameRow">Player name<input id="resetName" autocomplete="username" maxlength="32" /></label>
+        <label id="resetPassRow" hidden>New password<input id="resetPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" /></label>
+        <p id="resetNotice" role="status"></p>
+        <button id="resetSubmit" type="submit" class="primary-btn">Send reset link</button>
+        <button id="resetClose" type="button" class="secondary-btn">Close</button>
+      </form>
+    </dialog>
+    <dialog id="tableDialog" class="table-dialog" aria-labelledby="tableTitle">
+      <header class="table-dialog-head">
+        <div><h2 id="tableTitle">Table details</h2><p id="tableRound"></p></div>
+        <form method="dialog"><button type="submit" class="secondary-btn" autofocus>Close</button></form>
+      </header>
+      <div class="table-dialog-body">
+        <h3>Scores</h3>
+        <div id="tableRoster" class="table-roster"></div>
+        <dl class="table-facts">
+          <div><dt>Boneyard</dt><dd id="tableStock"></dd></div>
+          <div><dt>Open ends</dt><dd id="tableEnds"></dd></div>
+        </dl>
+        <div id="tableRoomSlot"></div>
+        <button id="tableLeaveBtn" type="button" class="secondary-btn">Save and leave</button>
+      </div>
+    </dialog>
 
     <div id="handoffOverlay" class="handoff-overlay hidden" role="dialog" aria-modal="true">
       <div class="handoff-card">
@@ -235,28 +288,49 @@
       </div>
     </div>
 
-    <div id="rematchOverlay" class="handoff-overlay hidden" role="dialog" aria-modal="true">
-      <div class="handoff-card">
-        <p>Table complete</p>
-        <h2 id="rematchTitle">Play again?</h2>
-        <div class="dialog-actions">
-          <button id="newSetupBtn" class="secondary-btn">New setup</button>
-          <button id="rematchBtn" class="primary-btn">Rematch</button>
+    <dialog id="rematchOverlay" class="result-dialog hidden" aria-labelledby="rematchTitle">
+      <div class="result-content">
+        <p id="resultRound" class="result-round">Table complete</p>
+        <h2 id="rematchTitle" tabindex="-1" autofocus>Play again?</h2>
+        <div id="resultDetails" hidden>
+          <dl class="result-ledger">
+            <div id="resultPlayRow"><dt>Final play</dt><dd id="resultPlay"></dd></div>
+            <div id="resultBonusRow"><dt id="resultBonusLabel">Hand bonus</dt><dd id="resultBonus"></dd></div>
+            <div class="result-total"><dt>Points added</dt><dd id="resultAdded"></dd></div>
+          </dl>
+          <p id="resultScore" class="result-score"></p>
+          <h3>Tiles left in hand</h3>
+          <div id="resultHands"></div>
         </div>
       </div>
-    </div>
+      <div class="dialog-actions result-actions">
+        <button id="newSetupBtn" class="secondary-btn">New setup</button>
+        <button id="nextRoundBtn" type="button" class="primary-btn hidden" disabled>Deal next round</button>
+        <button id="rematchBtn" class="primary-btn">Rematch</button>
+      </div>
+    </dialog>
 
-    <div id="qrOverlay" class="handoff-overlay hidden" role="dialog" aria-modal="true">
+    <dialog id="qrOverlay" class="qr-dialog" aria-labelledby="qrTitle">
       <div class="handoff-card qr-card">
         <p id="qrKicker">Share</p>
         <h2 id="qrTitle">Scan to open</h2>
         <div id="qrCode" class="qr-code" aria-label="QR code"></div>
-        <div id="qrLink" class="qr-link"></div>
-        <button id="closeQrBtn" class="primary-btn">Done</button>
+        <label for="qrLink">Link</label>
+        <input id="qrLink" class="qr-link" type="url" readonly />
+        <p id="qrStatus" class="qr-status" role="status"></p>
+        <div class="dialog-actions">
+          <button id="closeQrBtn" class="secondary-btn" autofocus>Done</button>
+          <button id="shareLinkBtn" class="primary-btn">Share link</button>
+        </div>
       </div>
-    </div>
+    </dialog>
 
     <script src="./online-config.js"></script>
+    <script src="./vendor/qr.js"></script>
+    <script src="./board-layout.js"></script>
+    <script src="./table-rules.js"></script>
+    <script src="./club-config.js"></script>
+    <script src="./club.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>
