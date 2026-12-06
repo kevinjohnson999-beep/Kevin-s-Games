@@ -28,6 +28,7 @@ const state = {
   roundPending: false,
   roundResult: null,
   lastPlay: null,
+  turnHistory: [],
   blockedPasses: 0,
   needsHandoff: false,
   privacyMode: true,
@@ -94,6 +95,12 @@ const els = {
   tableStock: document.querySelector("#tableStock"),
   tableEnds: document.querySelector("#tableEnds"),
   tableRoomSlot: document.querySelector("#tableRoomSlot"),
+  tableHistorySlot: document.querySelector("#tableHistorySlot"),
+  resultHistorySlot: document.querySelector("#resultHistorySlot"),
+  turnHistory: document.querySelector("#turnHistory"),
+  historyRound: document.querySelector("#historyRound"),
+  historyList: document.querySelector("#historyList"),
+  historyNote: document.querySelector("#historyNote"),
   roomPanel: document.querySelector("#roomPanel"),
   scoresPanel: document.querySelector("#scoresPanel"),
   tableLeaveBtn: document.querySelector("#tableLeaveBtn"),
@@ -759,6 +766,7 @@ async function copyOnlineLink() {
 function serializeGameState() {
   return {
     lastPlay: state.lastPlay,
+    turnHistory: state.turnHistory,
     players: state.players.map((player) => ({
       name: player.name,
       score: player.score,
@@ -843,6 +851,7 @@ function applyRemoteGame(game, live = false) {
   state.selectedId = null;
   state.openerId = game.openerId || null;
   state.round = game.round || 1;
+  state.turnHistory = TableRules.readTurnHistory(game.turnHistory, state.round, state.players.length);
   state.target = game.target || 100;
   state.started = Boolean(game.started);
   state.roundPending = Boolean(game.roundPending);
@@ -976,6 +985,7 @@ function saveCurrentGame() {
       boneyard: state.boneyard,
       board: state.board,
       lastPlay: state.lastPlay,
+      turnHistory: state.turnHistory,
       current: state.current,
       selectedId: state.selectedId,
       openerId: state.openerId,
@@ -1023,6 +1033,7 @@ function continueSavedGame(key) {
   state.selectedId = saved.selectedId || null;
   state.openerId = saved.openerId || null;
   state.round = saved.round || 1;
+  state.turnHistory = TableRules.readTurnHistory(saved.turnHistory, state.round, state.players.length);
   state.target = saved.target || 100;
   state.started = true;
   state.roundPending = Boolean(saved.roundPending);
@@ -1237,6 +1248,7 @@ async function startGame(options = null) {
   state.lastSettings = { target, privacyMode, computerGame: state.computerGame };
   state.round = 1;
   state.roundResult = null;
+  state.turnHistory = [];
   reviewedResultId = null;
   state.started = true;
   state.gameChosen = true;
@@ -1290,6 +1302,10 @@ function clearTable() {
   state.selectedId = null;
   state.openerId = null;
   state.round = 1;
+  state.turnHistory = [];
+  els.turnHistory.open = false;
+  els.historyList.innerHTML = "";
+  els.historyNote.textContent = "";
   showScoringEnds = false;
   els.handoffOverlay.classList.add("hidden");
   els.handoffPassword.value = "";
@@ -1453,6 +1469,7 @@ function playTile(tileId, side) {
   if (isComputerTurn()) cueOpponentMove(state.current, atCenter ? "center" : side, atCenter ? -1 : state.board[side].length);
   player.hand.splice(tileIndex, 1);
   state.board = nextBoard;
+  TableRules.recordTurn(state, "play");
 
   state.selectedId = null;
   state.blockedPasses = 0;
@@ -1496,6 +1513,7 @@ function drawFromBoneyard(player) {
   }
   const tile = state.boneyard.pop();
   player.hand.push(tile);
+  TableRules.recordTurn(state, "draw");
   const myComputerRack = state.computerGame && player === state.players[0];
   if (!myComputerRack) player.hand.sort(sortTiles);
   state.blockedPasses = 0;
@@ -1515,6 +1533,7 @@ function passTurn() {
     return;
   }
   state.blockedPasses += 1;
+  TableRules.recordTurn(state, "pass");
   if (state.blockedPasses >= state.players.length) {
     finishRound(findLowestPipPlayer());
     return;
@@ -1551,6 +1570,7 @@ function recordRoundResult(winner, ending, playPoints, bonus) {
       name: player.name, tiles: player.hand.map(({ left, right }) => ({ left, right })),
     })),
   };
+  TableRules.recordTurn(state, "end", state.roundResult.winner);
 }
 
 function restoreRoundResult(result, round, finished) {
@@ -1692,6 +1712,74 @@ function renderTableDetails() {
   els.tableStock.textContent = state.boneyard.length;
   els.tableEnds.textContent = els.openEnds.textContent;
   renderPlayers(els.tableRoster);
+  placeTurnHistory(els.tableHistorySlot, state.roundPending ? state.round - 1 : state.round, !els.tableDialog.open);
+}
+
+function placeTurnHistory(slot, round, reset) {
+  if (els.turnHistory.parentElement !== slot) {
+    slot.append(els.turnHistory);
+    reset = true;
+  }
+  els.turnHistory.dataset.round = String(round);
+  if (reset) {
+    els.turnHistory.open = false;
+    els.historyRound.value = "";
+  }
+  if (els.turnHistory.open) renderTurnHistory();
+}
+
+function renderTurnHistory() {
+  if (!els.turnHistory.open) return;
+  const current = Number(els.turnHistory.dataset.round);
+  const history = state.turnHistory;
+  const rounds = [...new Set([current, ...history.map(e => e.round)])].sort((a, b) => b - a);
+  const selected = Number(els.historyRound.value);
+  const round = rounds.includes(selected) ? selected : current;
+  if (els.historyRound.dataset.rounds !== rounds.join(",")) {
+    els.historyRound.innerHTML = "";
+    for (const n of rounds) {
+      const option = document.createElement("option");
+      option.value = String(n);
+      option.textContent = String(n);
+      els.historyRound.append(option);
+    }
+    els.historyRound.dataset.rounds = rounds.join(",");
+  }
+  els.historyRound.value = String(round);
+  els.historyRound.disabled = rounds.length < 2;
+  els.historyList.innerHTML = "";
+  const entries = history.filter(e => e.round === round);
+  for (const e of entries.reverse()) {
+    const row = document.createElement("li"), body = document.createElement("div");
+    const name = document.createElement("strong"), action = document.createElement("span");
+    name.textContent = state.players[e.seat].name;
+    if (e.type === "play") {
+      const tile = e.left + "|" + e.right;
+      action.textContent = e.side === "open" ? "Opened with " + tile : "Played " + tile + " on the " + e.side;
+    } else if (e.type === "end") {
+      action.textContent = e.ending === "out" ? "Went out" : e.ending === "blocked" ? "Won the blocked round" : "Reached the winning score";
+      if (e.ending !== "target") action.textContent += " · Hand bonus";
+    } else action.textContent = e.type === "draw" ? "Drew a tile" : "Passed";
+    body.append(name, action);
+    if (e.ends?.length) {
+      const math = document.createElement("small");
+      math.textContent = "Scoring ends: " + e.ends.join(" + ") + " = " + e.points;
+      body.append(math);
+    }
+    row.append(body);
+    if (e.points > 0 || e.type === "end" && e.ending !== "target") {
+      const points = document.createElement("strong");
+      points.className = "history-points";
+      points.textContent = "+" + e.points + " pts";
+      row.append(points);
+    }
+    els.historyList.append(row);
+  }
+  const first = history[0];
+  const partial = first ? first.round === round && (first.round > 1 || first.type !== "play" || first.side !== "open")
+    : state.roundPending || state.rematchAvailable || Boolean(state.board.spinner) || current > 1;
+  els.historyNote.hidden = entries.length > 0 && !partial;
+  els.historyNote.textContent = partial ? "Earlier turns were not recorded for this game." : entries.length ? "" : "No turns yet.";
 }
 
 function openTableDetails() {
@@ -2070,6 +2158,7 @@ function renderRematch() {
   els.rematchBtn.classList.toggle("hidden", !final);
   els.rematchOverlay.classList.remove("hidden");
   closeTableDetails();
+  placeTurnHistory(els.resultHistorySlot, round, !els.rematchOverlay.open);
   if (!els.rematchOverlay.open) els.rematchOverlay.showModal();
 }
 
@@ -2318,6 +2407,8 @@ els.computerGameBtn.addEventListener("click", openComputerMatch);
 els.cancelSetupBtn.addEventListener("click", resetToSetup);
 els.leaveComputerBtn.addEventListener("click", resetToSetup);
 els.tableDetailsBtn.addEventListener("click", openTableDetails);
+els.turnHistory.addEventListener("toggle", renderTurnHistory);
+els.historyRound.addEventListener("change", renderTurnHistory);
 els.tableDialog.addEventListener("close", restoreRoomPanel);
 els.tableLeaveBtn.addEventListener("click", resetToSetup);
 els.backToShelfBtn.addEventListener("click", showLobby);

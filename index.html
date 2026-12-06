@@ -258,6 +258,14 @@
           <div><dt>Boneyard</dt><dd id="tableStock"></dd></div>
           <div><dt>Open ends</dt><dd id="tableEnds"></dd></div>
         </dl>
+        <div id="tableHistorySlot">
+          <details class="turn-history" id="turnHistory">
+            <summary>Turn history</summary>
+            <label class="history-filter">Round <select id="historyRound"></select></label>
+            <ol id="historyList" aria-label="Turns, newest first" reversed></ol>
+            <p id="historyNote" hidden></p>
+          </details>
+        </div>
         <div id="tableRoomSlot"></div>
         <button id="tableLeaveBtn" type="button" class="secondary-btn">Save and leave</button>
       </div>
@@ -302,6 +310,7 @@
           <h3>Tiles left in hand</h3>
           <div id="resultHands"></div>
         </div>
+        <div id="resultHistorySlot"></div>
       </div>
       <div class="dialog-actions result-actions">
         <button id="newSetupBtn" class="secondary-btn">New setup</button>

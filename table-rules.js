@@ -177,6 +177,46 @@ const TableRules = (() => {
     const matches = t => t && (t.left === move.left && t.right === move.right || t.left === move.right && t.right === move.left);
     return [board.spinner, ...tableSides.flatMap(side => board[side])].some(matches) ? move : null;
   }
-  return { makeEmptyBoard, makeDeck, shuffle, chooseStarter, dealRound, sortTiles, tileValue, isDouble, centerOnDouble, openEnds, scoringFaces, boardScore, boardTotal, playableSides, canPlay, boardAfterPlay, roundToNearestFive, lastMove, validLastMove };
+
+  // Record accepted actions, never the drawn tile or anyone's unplayed hand.
+  function recordTurn(game, type, seat = game.current) {
+    const entry = {round:game.round, seat, type};
+    if (type === "play") {
+      const {left, right, side, points} = game.lastPlay;
+      Object.assign(entry, {left, right, side, points});
+      if (points) entry.ends = scoringFaces(game.board).map(face => face.value);
+    } else if (type === "end") {
+      entry.ending = game.roundResult.ending;
+      entry.points = game.roundResult.bonus;
+    }
+    (game.turnHistory ??= []).push(entry);
+  }
+
+  function readTurnHistory(raw, round, seats) {
+    if (!Array.isArray(raw)) return [];
+    const pip = n => Number.isInteger(n) && n >= 0 && n <= 6;
+    const history = [];
+    for (const e of raw) {
+      if (!e || !Number.isSafeInteger(e.round) || e.round < 1 || e.round > round ||
+          !Number.isInteger(e.seat) || e.seat < 0 || e.seat >= seats) continue;
+      const {type} = e, entry = {round:e.round, seat:e.seat, type};
+      if (type === "play" || type === "end") {
+        if (!Number.isSafeInteger(e.points) || e.points < 0 || e.points % 5) continue;
+        entry.points = e.points;
+        if (type === "end") {
+          if (!["out", "blocked", "target"].includes(e.ending)) continue;
+          entry.ending = e.ending;
+        } else {
+          if (!pip(e.left) || !pip(e.right) || !(e.side === "open" || tableSides.includes(e.side))) continue;
+          Object.assign(entry, {left:e.left, right:e.right, side:e.side});
+          if (e.points && Array.isArray(e.ends) && e.ends.length <= 8 && e.ends.every(pip) &&
+              e.ends.reduce((sum, n) => sum + n, 0) === e.points) entry.ends = e.ends.slice();
+        }
+      } else if (type !== "pass" && type !== "draw") continue;
+      history.push(entry);
+    }
+    return history;
+  }
+  return { makeEmptyBoard, makeDeck, shuffle, chooseStarter, dealRound, sortTiles, tileValue, isDouble, centerOnDouble, openEnds, scoringFaces, boardScore, boardTotal, playableSides, canPlay, boardAfterPlay, roundToNearestFive, lastMove, validLastMove, recordTurn, readTurnHistory };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = TableRules;
