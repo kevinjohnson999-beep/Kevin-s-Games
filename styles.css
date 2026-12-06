@@ -78,6 +78,34 @@ button:disabled {
   margin-bottom: 8px;
 }
 
+.icon-defs { position: absolute; }
+
+.entry-heading {
+  position: sticky;
+  top: var(--safe-top);
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 4px 0;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.entry-heading span { color: var(--muted); font-size: 0.86rem; }
+.entry-heading h2 { margin: 2px 0 0; font-size: 1.15rem; }
+.entry-heading .invite-qr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #e0f2e8;
+  border-color: #aac9b8;
+  color: var(--green-dark);
+}
+
 .entry-card .toggle-row {
   min-height: 44px;
   margin: 6px 0;

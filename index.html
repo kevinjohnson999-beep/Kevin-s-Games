@@ -61,10 +61,12 @@
 
     <section id="gameLobby" class="entry-screen hidden" aria-label="Choose a game">
       <div class="entry-card">
-        <div class="section-title">
-          <span id="lobbyPlayer">Signed in</span>
-          <strong>Game shelf</strong>
-        </div>
+        <header class="entry-heading">
+          <div><span id="lobbyPlayer">Signed in</span><h2>Game shelf</h2></div>
+          <button id="showAppQrBtn" type="button" class="secondary-btn invite-qr-btn" aria-haspopup="dialog" aria-controls="qrOverlay" title="Invite a friend to Kevin's Games">
+            <svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#qr-symbol"/></svg>Invite QR
+          </button>
+        </header>
         <p id="lobbyNotice" class="hub-status" role="status"></p>
         <button id="shelfInvites" class="secondary-btn" hidden></button>
         <button id="chooseDominoesBtn" class="game-tile">
@@ -72,17 +74,18 @@
           <span>Open games and new matches</span>
         </button>
         <button id="shelfComputerBtn" class="primary-btn">Play against computer</button>
-        <button id="showAppQrBtn" class="secondary-btn">Share Kevin's Games</button>
         <button id="signOutBtn" class="secondary-btn">Sign out</button>
       </div>
     </section>
 
     <section id="gameHub" class="entry-screen hidden" aria-label="Open games">
       <div class="entry-card hub-card">
-        <div class="section-title">
-          <span id="selectedGameName">Dominoes</span>
-          <strong>Open games</strong>
-        </div>
+        <header class="entry-heading">
+          <div><span id="selectedGameName">Dominoes</span><h2>Open games</h2></div>
+          <button id="hubInviteQrBtn" type="button" class="secondary-btn invite-qr-btn" aria-haspopup="dialog" aria-controls="qrOverlay" title="Invite a friend to Kevin's Games">
+            <svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#qr-symbol"/></svg>Invite QR
+          </button>
+        </header>
         <button id="pendingResultBtn" class="secondary-btn" type="button" aria-haspopup="dialog" hidden>View final result</button>
         <div id="openGamesList" class="open-games-list"></div>
         <p id="hubStatus" class="hub-status" role="status"></p>
@@ -357,6 +360,20 @@
       </div>
     </dialog>
 
+    <svg class="icon-defs" width="0" height="0" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+      <!-- Lucide qr-code, ISC License. Copyright (c) 2026 Lucide Icons and Contributors.
+        Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee
+        is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+        THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE
+        INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE
+        FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+        LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+        ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. -->
+      <symbol id="qr-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/>
+        <path d="M21 16h-3a2 2 0 0 0-2 2v3 M21 21v.01 M12 7v3a2 2 0 0 1-2 2H7 M3 12h.01 M12 3h.01 M12 16v.01 M16 12h1 M21 12v.01 M12 21v-1"/>
+      </symbol>
+    </svg>
     <dialog id="qrOverlay" class="qr-dialog" aria-labelledby="qrTitle">
       <div class="handoff-card qr-card">
         <p id="qrKicker">Share</p>

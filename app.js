@@ -93,6 +93,7 @@ const els = {
   chooseDominoesBtn: document.querySelector("#chooseDominoesBtn"),
   shelfComputerBtn: document.querySelector("#shelfComputerBtn"),
   showAppQrBtn: document.querySelector("#showAppQrBtn"),
+  hubInviteQrBtn: document.querySelector("#hubInviteQrBtn"),
   gameHub: document.querySelector("#gameHub"),
   selectedGameName: document.querySelector("#selectedGameName"),
   openGamesList: document.querySelector("#openGamesList"),
@@ -905,7 +906,7 @@ function showQRCode(title, kicker, url) {
 }
 
 function showAppQRCode() {
-  showQRCode("Scan to get Kevin's Games", "App QR", appURL());
+  showQRCode("Scan to get Kevin's Games", "Invite QR", appURL());
 }
 
 function showInviteQRCode() {
@@ -2858,6 +2859,7 @@ els.authPassword.addEventListener("keydown", (event) => {
 });
 els.chooseDominoesBtn.addEventListener("click", chooseDominoes);
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
+els.hubInviteQrBtn?.addEventListener("click", showAppQRCode);
 els.continueGameBtn.addEventListener("click", () => continueSavedGame());
 window.addEventListener?.("storage", (event) => {
   if (event.key === accountStorageKey || event.key === null) checkDeviceLogin();

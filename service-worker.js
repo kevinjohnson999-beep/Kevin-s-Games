@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = `kevins-games-shell:${scope}:`;
-const cacheName = cachePrefix + "24";
+const cacheName = cachePrefix + "25";
 const shellURLs = new Set([
   "./",
   "./index.html",
