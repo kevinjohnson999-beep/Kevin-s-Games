@@ -2,7 +2,9 @@ globalThis.CheckersUI=(()=>{
   const el=id=>document.getElementById(id), R=CheckersRules, limit=72*60*60*1000;
   const hub=el("ckHub"), table=el("ckTable"), dialog=el("ckDialog"), board=el("ckBoard");
   const date=new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  const reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let cfg=null,match=null,pick=[],remote=[],pending=[],timer=null,epoch=0,read=0,busy=false,listKey="",prompt="";
+  let motion=null,drag=null,swallowClick=false;
   const current=n=>n===epoch && !!cfg;
   const online=m=>m.mode==="online";
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -41,6 +43,7 @@ globalThis.CheckersUI=(()=>{
   }
   const wrapped=r=>({...r,mode:"online"});
   function clearView() {
+    stopDrag();stopMotion();
     clearTimeout(timer);timer=null;epoch++;read++;busy=false;pick=[];match=null;listKey="";
     if(dialog.open)dialog.close();
     hub.classList.add("hidden");table.classList.add("hidden");
@@ -66,29 +69,30 @@ globalThis.CheckersUI=(()=>{
   async function tick() {
     const n=epoch;if(!cfg)return;
     try{
-      if(busy||document.hidden)return;
+      if(busy||motion||document.hidden)return;
       if(!match){await loadList();return;}
       const id=match.table.id;
       if(online(match)){
         const seq=++read,r=await cfg.request("/"+id);
-        if(current(n)&&seq===read&&!busy&&r.table.version>match.table.version){match=wrapped(r);pick=[];status("");paintBoard();}
+        if(current(n)&&seq===read&&!busy&&r.table.version>match.table.version){status("");receive(wrapped(r));}
       }else{
         const m=readLocal(id);
         if(!m)throw Error("This saved game is no longer on this device.");
-        if(m.table.version!==match.table.version){match=m;pick=[];paintBoard();}
-        if(m.mode==="cpu"&&m.game.started&&m.game.current===1){
+        if(m.table.version!==match.table.version)receive(m);
+        if(!motion&&m.mode==="cpu"&&m.game.started&&m.game.current===1){
           await action(async stamp=>{
             const move=await R.botMove(m.game);
             if(!current(stamp))return;
             const latest=readLocal(id);
             if(latest?.table.version!==m.table.version)return;
-            R.act(latest.game,1,move);saveLocal(latest);match=latest;pick=[];status("");
+            R.act(latest.game,1,move);saveLocal(latest);status("");receive(latest);
           });
         }
       }
     }catch(e){if(current(n))status(e.message);}finally{if(current(n))schedule();}
   }
-  document.addEventListener("visibilitychange",()=>{if(cfg&&!document.hidden)tick();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){stopDrag();settleMotion();}else if(cfg)tick();});
+  reducedMotion?.addEventListener?.("change",e=>{if(e.matches)settleMotion();});
   window.addEventListener("storage",e=>{if(cfg&&e.key?.startsWith(prefix()))tick();});
   function showHub() {
     clearView();hub.classList.remove("hidden");el("ckChallenge").hidden=!cfg.request;
@@ -149,6 +153,159 @@ globalThis.CheckersUI=(()=>{
   const tail=a=>a[a.length-1];
   const follows=(path,part)=>part.every((s,i)=>s===path[i]);
   let paths=[],next=[];
+  const square=s=>board.querySelector('[data-square="'+s+'"]');
+  const landings=part=>[...new Set(paths.filter(p=>follows(p,part)).map(p=>p[part.length]).filter(Number.isInteger))];
+  function startDrag(cell,e,id) {
+    if(!cell||drag||busy||motion||dialog.open||!myTurn()||cell.disabled||!cell.classList.contains("ck-movable"))return null;
+    const s=Number(cell.dataset.square),part=pick.length>1?pick.slice():[s],targets=landings(part).map(square);
+    if(tail(part)!==s||!targets.length)return null;
+    const disk=cell.querySelector(".ck-piece"),rect=disk.getBoundingClientRect();
+    return drag={cell,disk,part,targets,id,x:e.clientX,y:e.clientY,dx:e.clientX-rect.left,dy:e.clientY-rect.top,
+      width:rect.width,height:rect.height,slop:e.pointerType==="touch"?7:4};
+  }
+  function lift(d) {
+    if(!d.ghost){
+      d.ghost=d.disk.cloneNode(true);d.ghost.classList.add("ck-drag-piece");
+      d.ghost.style.width=d.width+"px";d.ghost.style.height=d.height+"px";
+      document.body.append(d.ghost);board.classList.add("ck-dragging");
+      for(const cell of d.targets)cell.classList.add("ck-drop-option");
+    }
+    d.cell.classList.toggle("ck-drag-origin",!d.native);
+    d.ghost.hidden=!!d.native;
+    swallowClick=true;
+  }
+  function aim(d,e) {
+    d.ghost.style.transform="translate3d("+(e.clientX-d.dx)+"px,"+(e.clientY-d.dy)+"px,0)";
+    const under=document.elementFromPoint(e.clientX,e.clientY);
+    // Captured pointers still target the source button. Use the visible landing squares, on either player's board.
+    const hot=under&&board.contains(under)&&d.targets.find(cell=>{
+      const r=cell.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<r.right&&e.clientY>=r.top&&e.clientY<r.bottom;
+    });
+    if(d.hot!==hot){d.hot?.classList.remove("ck-drop-hot");d.hot=hot||null;d.hot?.classList.add("ck-drop-hot");}
+  }
+  function stopDrag() {
+    if(!drag)return;
+    const d=drag;drag=null;
+    d.ghost?.remove();d.cell.classList.remove("ck-drag-origin");d.hot?.classList.remove("ck-drop-hot");
+    for(const c of d.targets)c.classList.remove("ck-drop-option");
+    board.classList.remove("ck-dragging");
+    if(d.id!=null&&d.cell.hasPointerCapture?.(d.id))d.cell.releasePointerCapture(d.id);
+  }
+  function releasePoint(d) {
+    if(!d||d!==drag||!d.released)return null;
+    const r=d.ghost.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};
+  }
+  function dropAt(d,e) {
+    aim(d,e);
+    if(!d.hot){stopDrag();return;}
+    d.released=true;d.ghost.hidden=false;d.cell.classList.add("ck-drag-origin");
+    // Park the checker here until an online move is accepted. A rejection redraws the unchanged board.
+    place(d.part,Number(d.hot.dataset.square),d);
+  }
+  board.addEventListener("pointerdown",e=>{
+    if(e.button!==0||e.isPrimary===false)return;
+    const d=startDrag(e.target.closest(".ck-square"),e,e.pointerId);if(!d)return;
+    d.cell.draggable=e.pointerType==="mouse";
+    try{d.cell.setPointerCapture(d.id);}catch{/* A mouse can still be tracked by the window. */}
+  });
+  function trackPointer(e,up=false) {
+    const d=drag;if(!d||d.native||d.released||d.id!==e.pointerId)return;
+    if(!up&&!e.buttons&&e.pointerType!=="touch"){stopDrag();return;}
+    if(!d.ghost){
+      if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<d.slop){if(up)stopDrag();return;}
+      lift(d);
+    }
+    if(e.cancelable)e.preventDefault();
+    if(up)dropAt(d,e);else aim(d,e);
+  }
+  window.addEventListener("pointermove",e=>trackPointer(e),{passive:false});
+  window.addEventListener("pointerup",e=>trackPointer(e,true));
+  const interrupted=e=>{if(drag&&!drag.native&&!drag.released&&e.pointerId===drag.id)stopDrag();};
+  window.addEventListener("pointercancel",interrupted);
+  board.addEventListener("lostpointercapture",interrupted);
+  window.addEventListener("pointerdown",e=>{
+    if(drag&&!drag.released&&drag.id!==e.pointerId){stopDrag();swallowClick=true;}
+    else swallowClick=false;
+  },true);
+  board.addEventListener("click",e=>{
+    if(swallowClick&&e.detail>0){swallowClick=false;e.preventDefault();e.stopImmediatePropagation();}
+  },true);
+  board.addEventListener("dragstart",e=>{
+    const cell=e.target.closest(".ck-square"),d=drag||startDrag(cell,e,null);
+    if(!d||d.released||d.cell!==cell||!cell.draggable||!e.dataTransfer){e.preventDefault();return;}
+    d.native=true;lift(d);aim(d,e);
+    e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("application/x-kevins-games-checker",cell.dataset.square);
+    e.dataTransfer.setDragImage?.(d.disk,d.dx,d.dy);
+  });
+  window.addEventListener("dragover",e=>{
+    const d=drag;if(!d?.native||d.released)return;
+    aim(d,e);e.dataTransfer.dropEffect=d.hot?"move":"none";if(d.hot)e.preventDefault();
+  });
+  window.addEventListener("drop",e=>{
+    const d=drag;if(!d?.native||d.released)return;
+    e.preventDefault();dropAt(d,e);
+  });
+  board.addEventListener("dragend",()=>{if(drag?.native&&!drag.released)stopDrag();});
+  board.addEventListener("contextmenu",e=>{if(drag)e.preventDefault();});
+  window.addEventListener("blur",()=>{if(!drag?.released)stopDrag();});
+  window.addEventListener("keydown",e=>{if(e.key==="Escape"&&drag&&!drag.released){e.preventDefault();stopDrag();}});
+  function stopMotion() {
+    if(!motion)return;
+    const old=motion;motion=null;
+    for(const animation of old.animations)animation.cancel();
+    old.runner.remove();board.removeAttribute("aria-busy");
+  }
+  function settleMotion() {
+    if(!motion)return;
+    stopMotion();paintBoard();
+  }
+  function animateRoute(path,release=null) {
+    if(path.length<2||document.hidden||reducedMotion?.matches||typeof board.animate!=="function")return false;
+    const diskAt=s=>square(s)?.querySelector(".ck-piece");
+    const from=path[0],disk=diskAt(from);if(!disk)return false;
+    const runner=node("div",null,"ck-traveller"),run={runner,animations:[]};
+    const dir=match.table.seat===1?1:-1,steps=path.length-1,jump=Math.abs(rank(from)-rank(path[1]))===2;
+    const transform=(x,y,scale=1)=>"translate("+x+"%,"+y+"%) scale("+scale+")";
+    const pose=(s,scale=1)=>transform((file(s)-file(from))*dir*100,(rank(s)-rank(from))*dir*100,scale);
+    const start=disk.parentElement.getBoundingClientRect(),settling=release&&steps===1;
+    const first=settling?transform((release.x-start.left)*100/start.width-50,(release.y-start.top)*100/start.height-50):pose(from);
+    runner.style.left=((dir===1?file(from):7-file(from))*12.5)+"%";
+    runner.style.top=((dir===1?rank(from):7-rank(from))*12.5)+"%";
+    runner.setAttribute("aria-hidden","true");board.setAttribute("aria-busy","true");
+    for(const b of board.querySelectorAll("button:enabled"))b.setAttribute("aria-disabled","true");
+    el("ckCancelMove").disabled=true;
+    runner.append(disk);board.append(runner);motion=run;
+    const beat=settling?135:jump?340:240,frames=[{transform:first,offset:0,easing:settling||jump?"ease-out":"ease-in-out"}];
+    try{
+      for(let i=0;i<steps;i++){
+        const to=path[i+1];
+        if(jump){
+          const over=mid(path[i],to),victim=diskAt(over);
+          if(!settling)frames.push({transform:pose(over,1.12),offset:(i+0.5)/steps,easing:"ease-in"});
+          if(victim)run.animations.push(victim.animate([{opacity:1},{opacity:0}],{
+            delay:settling?0:(i+0.50)*beat,duration:beat*(settling?0.8:0.28),easing:"ease-out",fill:"forwards"}));
+        }
+        // Leave a short rest on intermediate squares so a change of direction reads as a second jump.
+        if(i+1<steps)frames.push({transform:pose(to),offset:(i+0.88)/steps});
+        frames.push({transform:pose(to),offset:(i+1)/steps,easing:"ease-out"});
+      }
+      const flight=runner.animate(frames,{duration:steps*beat,fill:"both"});
+      run.animations.push(flight);
+      const done=()=>{if(motion===run)settleMotion();};
+      flight.finished.then(done,done);
+    }catch{stopMotion();return false;}
+    return true;
+  }
+  function receive(result,d=null) {
+    const release=releasePoint(d);stopDrag();
+    const sameTable=match?.table.id===result.table.id,moves=result.game.moves,last=tail(moves);
+    const single=sameTable&&moves.length===match.game.moves.length+1;
+    const partial=pick.length>1?pick:[];
+    const canAnimate=!motion&&single&&follows(last.path,partial);
+    stopMotion();match=result;pick=[];
+    // Local multi-jumps already showed the chosen prefix. Remote moves arrive as entire paths.
+    if(!canAnimate||!animateRoute(last.path.slice(Math.max(0,partial.length-1)),release))paintBoard();
+  }
   function piece(p) {
     const disk=node("span",null,"ck-piece"+(p.seat?" ivory":""));disk.setAttribute("aria-hidden","true");
     if(p.king)disk.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6l5 4 4-7 4 7 5-4-3 12H6zM6 20h12v2H6z"/></svg>';
@@ -161,11 +318,12 @@ globalThis.CheckersUI=(()=>{
     return m.game.players[winner].name+" won"+(reason==="timeout"?" on time":reason==="resigned"?" by resignation":"");
   }
   function paintBoard() {
-    if(!match)return;
+    if(!match||motion)return;
+    stopDrag();
     const g=match.game,t=match.table,{pieces,paths:legal}=R.inspect(g);paths=legal;
     if(!paths.some(p=>follows(p,pick)))pick=[];
-    const sources=new Set(paths.map(p=>p[0]));
-    next=pick.length?[...new Set(paths.filter(p=>follows(p,pick)).map(p=>p[pick.length]).filter(Number.isInteger))]:[];
+    const sources=new Set(paths.map(p=>p[0])),canMove=!busy&&!!myTurn();
+    next=pick.length?landings(pick):[];
     el("ckPlayers").replaceChildren(...g.players.map((p,i)=>{
       const row=node("div",null,"ck-player"+(g.started&&g.current===i?" active":""));
       const count=pieces.filter(x=>x?.seat===i).length;
@@ -176,7 +334,7 @@ globalThis.CheckersUI=(()=>{
       (match.mode!=="shared"&&myTurn()?"Your turn":g.players[g.current].name+"'s turn")+(forced?" · Jump required":"");
     el("ckDue").hidden=!g.started||!t.turnDeadline;
     el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
-    el("ckCancelMove").hidden=!pick.length;el("ckQuit").hidden=!g.started;el("ckRematch").hidden=g.started;
+    el("ckCancelMove").hidden=!pick.length;el("ckCancelMove").disabled=busy;el("ckQuit").hidden=!g.started;el("ckRematch").hidden=g.started;
     if(jumped){
       const moving=pieces[pick[0]];pieces[pick[0]]=null;
       for(let i=1;i<pick.length;i++)pieces[mid(pick[i-1],pick[i])]=null;
@@ -189,7 +347,9 @@ globalThis.CheckersUI=(()=>{
       const s=y*4+Math.floor(x/2),p=pieces[s],dest=next.includes(s);
       const b=button("",()=>tap(s),"ck-square"+(dest?" destination":"")+(tail(pick)===s?" picked":"")
         +(!pick.length&&(s===last[0]||s===tail(last))?" last":""));
-      b.dataset.square=s;b.disabled=busy||!myTurn()||!(dest||(!jumped&&sources.has(s)));
+      const movable=canMove&&!!p&&(jumped?s===tail(pick):sources.has(s));
+      b.dataset.square=s;b.disabled=!canMove||(!movable&&!dest);
+      b.draggable=movable;b.classList.toggle("ck-movable",movable);
       b.setAttribute("aria-label",R.squareLabel(s)+", "+(p?(p.seat?"Ivory":"Red")+(p.king?" king":" piece"):"empty")+(dest?", legal landing":""));
       if(p)b.append(piece(p));cells.push(b);
     }
@@ -199,20 +359,26 @@ globalThis.CheckersUI=(()=>{
     if(!g.moves.length)log.append(node("li","No moves yet."));
   }
   function tap(s) {
-    if(!myTurn()||busy)return;
-    if(next.includes(s)){
-      const attempt=[...pick,s],complete=paths.some(p=>p.length===attempt.length&&follows(p,attempt));
-      if(complete){
-        const m=match;pick=[];status("");
-        action(async n=>{
-          const move={type:"move",path:attempt};let result;
-          if(online(m))result=wrapped(await cfg.request("/"+m.table.id+"/action",{...move,version:m.table.version}));
-          else {result=readLocal(m.table.id);if(result.table.version!==m.table.version)throw Error("The board has changed. Select your piece again.");
-            R.act(result.game,result.game.current,move);saveLocal(result);}
-          if(current(n))match=result;
-        });
-      }else{pick=attempt;paintBoard();}
-    }else if(pick.length<=1&&paths.some(p=>p[0]===s)){pick=pick[0]===s?[]:[s];paintBoard();}
+    if(!myTurn()||busy||motion||drag)return;
+    if(next.includes(s))place(pick,s);
+    else if(pick.length<=1&&paths.some(p=>p[0]===s)){pick=pick[0]===s?[]:[s];paintBoard();}
+  }
+  function place(part,s,d=null) {
+    const attempt=[...part,s],choices=paths.filter(p=>follows(p,attempt));
+    if(!myTurn()||busy||motion||!choices.length){stopDrag();return;}
+    if(choices.some(p=>p.length===attempt.length)){
+      const m=match;status("");
+      action(async n=>{
+        const move={type:"move",path:attempt};let result;
+        if(online(m))result=wrapped(await cfg.request("/"+m.table.id+"/action",{...move,version:m.table.version}));
+        else {result=readLocal(m.table.id);if(result.table.version!==m.table.version)throw Error("The board has changed. Select your piece again.");
+          R.act(result.game,result.game.current,move);saveLocal(result);}
+        if(current(n))receive(result,d);
+      });
+    }else{
+      const release=releasePoint(d);stopDrag();pick=attempt;
+      if(!animateRoute(attempt.slice(-2),release))paintBoard();
+    }
   }
   async function seen(m) {
     if(!m.table.resultPending)return;
@@ -221,6 +387,8 @@ globalThis.CheckersUI=(()=>{
     m.table.resultPending=false;
   }
   function ask(type) {
+    if(busy&&match)return;
+    stopDrag();
     prompt=type;const name=type==="challenge"||type==="shared";
     el("ckNameLabel").hidden=!name;el("ckName").required=name;el("ckName").value=type==="shared"?"Player 2":"";
     el("ckNameCaption").textContent=type==="shared"?"Second player's name":"Opponent's player name";
@@ -257,7 +425,7 @@ globalThis.CheckersUI=(()=>{
   el("ckHistory").onclick=()=>ask("history");
   el("ckComputer").onclick=()=>action(()=>showBoard(locals().find(m=>m.mode==="cpu"&&m.game.started)||localStart("cpu",cfg.name==="Computer"?"Computer (CPU)":"Computer")));
   el("ckBack").onclick=()=>action(async n=>{await seen(match);if(current(n)){remote=[];pending=[];showHub();}});
-  el("ckCancelMove").onclick=()=>{pick=[];paintBoard();};
+  el("ckCancelMove").onclick=()=>{if(!busy&&!motion){pick=[];paintBoard();}};
   el("ckRematch").onclick=()=>action(async n=>{
     const m=match,other=opponent(m.table);await seen(m);if(!current(n))return;
     if(online(m)){await cfg.request("",{opponents:[other]});if(!current(n))return;remote=[];pending=[];showHub();status("Rematch challenge sent.");}

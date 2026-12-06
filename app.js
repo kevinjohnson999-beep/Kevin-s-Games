@@ -2405,6 +2405,7 @@ function renderHand() {
     tileEl.className = `domino ${playable ? "selectable" : "muted"}${selected ? " selected" : ""}`;
     tileEl.setAttribute("aria-pressed", String(selected));
     tileEl.disabled = !playable;
+    tileEl.draggable = playable;
     if (els.hand.children[i] !== tileEl) {
       els.hand.insertBefore(tileEl, els.hand.children[i] || null);
     }
@@ -2726,14 +2727,58 @@ function updateHandScroll() {
 
 function beginTileGesture(event, source, tileId) {
   if (tileDrag || heldDrop || event.isPrimary === false || event.button !== 0 || source.disabled) return;
+  source.draggable = event.pointerType === "mouse";
+  const drag = trackHandTile(source, tileId, event, event.pointerType, event.pointerId);
+  if (drag?.type === "touch") {
+    drag.hold = window.setTimeout(() => {
+      if (tileDrag === drag && !drag.scrolling && currentDrag(drag)) liftHandTile(drag);
+    }, 250);
+  }
+}
+
+function trackHandTile(source, tileId, event, type, id) {
   const moves = selectedMoves(tileId);
-  if (!moves.length) return;
-  tileDrag = { id: event.pointerId, type: event.pointerType, source, tileId, moves,
+  if (!moves.length) return null;
+  return tileDrag = { id, type, source, tileId, moves,
     board: state.board, player: currentPlayer(), axis: handScrollAxis(),
+    scrollLeft: els.hand.scrollLeft, scrollTop: els.hand.scrollTop,
     startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, ghost: null };
 }
 
 const ghostGap = 8;
+const currentDrag = drag => drag.player === currentPlayer() && drag.board === state.board && !drag.source.disabled;
+
+function clearTileHold(drag) {
+  if (drag.hold != null) window.clearTimeout(drag.hold);
+  drag.hold = null;
+}
+
+function liftHandTile(drag) {
+  clearTileHold(drag);
+  if (!drag.ghost) {
+    const ghost = document.createElement("div");
+    ghost.className = "domino drag-ghost";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.innerHTML = drag.source.innerHTML;
+    document.body.append(ghost);
+    drag.ghost = ghost;
+  }
+  if (drag.native) {
+    // The browser draws the desktop drag image. Keep its measured twin for the landing animation.
+    const rect = drag.source.getBoundingClientRect();
+    drag.ghost.style.width = rect.width + "px";
+    drag.ghost.style.height = rect.height + "px";
+    drag.ghost.classList.add("native-preview");
+    drag.source.classList.remove("drag-origin");
+  } else {
+    try { drag.source.setPointerCapture(drag.id); } catch { /* Window listeners still track this pointer. */ }
+    drag.source.classList.add("drag-origin");
+  }
+  drag.lift = drag.type === "touch" ? drag.ghost.offsetHeight / 2 + ghostGap : 0;
+  document.body.classList.add("dragging-domino");
+  renderActions(drag.moves);
+  renderBoard(drag.moves);
+}
 
 function boardDropSide(drag) {
   const rect = els.board.getBoundingClientRect();
@@ -2760,36 +2805,27 @@ function markDropTarget(drag) {
     button.classList.toggle("drop-ready", button.dataset.side === drag.side);
   }
   drag.ghost.classList.toggle("over-end", Boolean(drag.side));
-  const lift = drag.type === "touch" || drag.side ? `calc(-100% - ${ghostGap}px)` : "-65%";
+  const lift = drag.native ? "-50%" : drag.type === "touch" || drag.side ? `calc(-100% - ${ghostGap}px)` : "-65%";
   drag.ghost.style.transform = `translate3d(${drag.x}px, ${drag.y}px, 0) translate(-50%, ${lift})`;
 }
 
 function moveTileGesture(event) {
   const drag = tileDrag;
-  if (!drag || event.pointerId !== drag.id) return;
-  if (!event.buttons || currentPlayer() !== drag.player || state.board !== drag.board) return endTileGesture();
+  if (!drag || drag.native || event.pointerId !== drag.id) return;
+  if ((drag.type !== "touch" && !event.buttons) || !currentDrag(drag)) return endTileGesture();
   drag.x = event.clientX;
   drag.y = event.clientY;
   if (!drag.ghost) {
     const dx = Math.abs(drag.x - drag.startX), dy = Math.abs(drag.y - drag.startY);
-    if (Math.hypot(dx, dy) < (drag.type === "touch" ? 9 : 5)) return;
-    // A swipe along an overflowing rack belongs to the browser; a pull toward the table lifts the tile.
-    if (drag.type === "touch" && (drag.axis === "x" && dx > dy || drag.axis === "y" && dy > dx)) {
-      endTileGesture(false);
-      return;
-    }
-    try { drag.source.setPointerCapture(event.pointerId); } catch { /* Window listeners still track the pointer. */ }
-    const ghost = document.createElement("div");
-    ghost.className = "domino drag-ghost";
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.innerHTML = drag.source.innerHTML;
-    drag.ghost = ghost;
-    document.body.append(ghost);
-    drag.lift = drag.type === "touch" ? ghost.offsetHeight / 2 + ghostGap : 0;
-    document.body.classList.add("dragging-domino");
-    drag.source.classList.add("drag-origin");
-    renderActions(drag.moves);
-    renderBoard(drag.moves);
+    if (!drag.scrolling && Math.hypot(dx, dy) < (drag.type === "touch" ? 9 : 5)) return;
+    // A deliberate swipe scrolls the rack. A diagonal pull or a held tile belongs to the board.
+    if (drag.scrolling || (drag.type === "touch" && (drag.axis === "x" && dx > dy * 1.5 || drag.axis === "y" && dy > dx * 1.5))) {
+      clearTileHold(drag);
+      drag.scrolling = true;
+      els.hand.classList.add("hand-scrubbing");
+      if (drag.axis === "x") els.hand.scrollLeft = drag.scrollLeft + drag.startX - drag.x;
+      else els.hand.scrollTop = drag.scrollTop + drag.startY - drag.y;
+    } else liftHandTile(drag);
   } else {
     markDropTarget(drag);
   }
@@ -2807,6 +2843,8 @@ function endTileGesture(redraw = true, blockClick = true) {
   const drag = tileDrag;
   if (!drag) return;
   tileDrag = null;
+  clearTileHold(drag);
+  if (drag.scrolling) els.hand.classList.remove("hand-scrubbing");
   if (blockClick) ignoreDragClick = true;
   if (!drag.ghost) return;
   if (heldDrop !== drag) {
@@ -2814,7 +2852,7 @@ function endTileGesture(redraw = true, blockClick = true) {
     drag.source.classList.remove("drag-origin");
   }
   document.body.classList.remove("dragging-domino");
-  if (drag.source.hasPointerCapture?.(drag.id)) drag.source.releasePointerCapture(drag.id);
+  if (drag.id != null && drag.source.hasPointerCapture?.(drag.id)) drag.source.releasePointerCapture(drag.id);
   if (redraw) {
     const moves = selectedMoves();
     renderBoard(moves);
@@ -2824,19 +2862,53 @@ function endTileGesture(redraw = true, blockClick = true) {
 
 function releaseTileGesture(event) {
   const drag = tileDrag;
-  if (!drag || drag.id !== event.pointerId) return;
+  if (!drag || drag.native || drag.id !== event.pointerId) return;
   if (!drag.ghost) {
     const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
-    endTileGesture(false, moved >= (drag.type === "touch" ? 9 : 5));
+    endTileGesture(false, drag.scrolling || moved >= (drag.type === "touch" ? 9 : 5));
     return;
   }
+  finishTileDrop(drag, event);
+}
+
+function finishTileDrop(drag, event) {
   drag.x = event.clientX;
   drag.y = event.clientY;
   markDropTarget(drag);
-  const current = drag.player === currentPlayer() && drag.board === state.board;
-  const played = current && drag.side && playHandEnd(drag.tileId, drag.side, drag);
+  drag.ghost.classList.remove("native-preview");
+  const played = currentDrag(drag) && drag.side && playHandEnd(drag.tileId, drag.side, drag);
   endTileGesture(!played || heldDrop === drag);
 }
+
+els.hand.addEventListener("dragstart", event => {
+  const source = event.target.closest?.("[data-tile-id]");
+  if (!source || !event.dataTransfer || !source.draggable || source.disabled || heldDrop ||
+      (tileDrag && (tileDrag.source !== source || tileDrag.type !== "mouse"))) { event.preventDefault(); return; }
+  const drag = tileDrag || trackHandTile(source, source.dataset.tileId, event, "mouse", null);
+  if (!drag || !currentDrag(drag)) { event.preventDefault(); return; }
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("application/x-kevins-games-domino", drag.tileId);
+  const rect = source.getBoundingClientRect();
+  event.dataTransfer.setDragImage?.(source, rect.width / 2, rect.height / 2);
+  drag.native = true;
+  liftHandTile(drag);
+});
+window.addEventListener?.("dragover", event => {
+  const drag = tileDrag;
+  if (!drag?.native || !event.dataTransfer) return;
+  if (!currentDrag(drag)) return endTileGesture();
+  drag.x = event.clientX; drag.y = event.clientY;
+  markDropTarget(drag);
+  event.dataTransfer.dropEffect = drag.side ? "move" : "none";
+  if (drag.side) event.preventDefault();
+});
+window.addEventListener?.("drop", event => {
+  if (!tileDrag?.native) return;
+  event.preventDefault();
+  finishTileDrop(tileDrag, event);
+});
+els.hand.addEventListener("dragend", () => { if (tileDrag?.native) endTileGesture(); });
+els.hand.addEventListener("contextmenu", event => { if (tileDrag?.type === "touch") event.preventDefault(); });
 
 function dominoElement(tile, interactive = true) {
   const el = document.createElement(interactive ? "button" : "div");
@@ -2945,7 +3017,7 @@ window.addEventListener?.("pointerdown", event => {
 }, true);
 window.addEventListener?.("pointermove", moveTileGesture, { passive: false });
 window.addEventListener?.("pointerup", releaseTileGesture);
-const cancelPointer = event => { if (tileDrag?.id === event.pointerId) endTileGesture(); };
+const cancelPointer = event => { if (!tileDrag?.native && tileDrag?.id === event.pointerId) endTileGesture(); };
 window.addEventListener?.("pointercancel", cancelPointer);
 els.hand.addEventListener("lostpointercapture", cancelPointer);
 window.addEventListener?.("blur", () => endTileGesture());

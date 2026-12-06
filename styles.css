@@ -950,9 +950,7 @@ input[type="email"] {
   touch-action: pinch-zoom;
 }
 
-.hand.hand-scrolls .domino.selectable {
-  touch-action: var(--rack-pan) pinch-zoom;
-}
+.hand.hand-scrubbing { scroll-snap-type: none; }
 
 .dragging-domino,
 .dragging-domino .hand .domino,
@@ -986,6 +984,8 @@ input[type="email"] {
 .drag-ghost.over-end {
   background: #fff3c8;
 }
+
+.drag-ghost.native-preview { visibility: hidden; }
 
 .divider {
   background: #1b201d;

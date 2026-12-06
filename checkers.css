@@ -29,7 +29,7 @@
 .ck-color { width:14px; height:14px; border-radius:50%; background:#bd4350; border:1px solid #73303a; }
 .ck-color.ivory { background:#fbf0d1; border-color:#8f8162; }
 .ck-board {
-  grid-area:board; align-self:start; width:100%; aspect-ratio:1; display:grid;
+  grid-area:board; align-self:start; width:100%; aspect-ratio:1; display:grid; position:relative; isolation:isolate;
   grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));
   overflow:hidden; border:clamp(3px,0.5em,6px) solid #253e33; border-radius:6px;
   box-shadow:0 4px 9px #20372a38; background:#dce5cc;
@@ -40,7 +40,7 @@
 .ck-square:disabled { cursor:default; opacity:1; }
 .ck-square.last { box-shadow:inset 0 0 0 2px #e6d082; }
 .ck-square.picked, .ck-square:focus-visible { outline:3px solid #ffcf68; outline-offset:-3px; z-index:1; }
-.ck-square.destination::after { content:""; width:28%; aspect-ratio:1; border:2px solid #fff2bc; background:#ffe193; border-radius:50%; box-shadow:0 1px 4px #26372b; }
+.ck-square:is(.destination,.ck-drop-option)::after { content:""; width:28%; aspect-ratio:1; border:2px solid #fff2bc; background:#ffe193; border-radius:50%; box-shadow:0 1px 4px #26372b; }
 .ck-square.destination:has(.ck-piece)::after { position:absolute; inset:6%; width:auto; background:transparent; border-radius:4px; }
 .ck-piece { pointer-events:none; width:78%; aspect-ratio:1; border-radius:50%; display:grid; place-items:center;
   background:radial-gradient(circle at 46% 37%,#e87569,#bf4349 65%,#9f323b);
@@ -49,6 +49,15 @@
   border-color:#fff9e3; box-shadow:0 3px 0 #958364,0 4px 5px #1b31297a; color:#614f31; }
 .ck-piece::before { content:""; position:absolute; inset:12%; border:1.5px solid currentColor; opacity:.55; border-radius:50%; }
 .ck-piece svg { width:53%; height:53%; }
+.ck-traveller { position:absolute; width:12.5%; height:12.5%; display:grid; place-items:center; z-index:3; pointer-events:none; }
+.ck-board[aria-busy="true"] .ck-square { cursor:default; }
+.ck-board[aria-busy="true"] .destination::after { visibility:hidden; }
+.ck-square.ck-movable { cursor:grab; touch-action:pinch-zoom; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+.ck-board.ck-dragging { cursor:grabbing; }
+.ck-dragging .ck-square:disabled { pointer-events:none; }
+.ck-dragging .destination:not(.ck-drop-option)::after,.ck-drag-origin .ck-piece { visibility:hidden; }
+.ck-square.ck-drop-hot { outline:3px solid #ffcf68; outline-offset:-3px; background:#53765d; }
+.ck-piece.ck-drag-piece { position:fixed; left:0; top:0; z-index:100; margin:0; pointer-events:none; }
 .ck-controls { grid-area:controls; min-width:0; padding:2px 0; }
 .ck-controls h2,.ck-controls p,#ckDialog h2,#ckDialog p { margin:0; overflow-wrap:anywhere; }
 .ck-controls h2 { font-size:1.15rem; }
