@@ -225,7 +225,7 @@ const GamesClub = (() => {
       const t=tables.find(t=>t.cpu&&t.status==="playing");if(t)await open(t.id);else showNewGameSetup(true);
     }catch(e){if(gen===epoch){els.lobbyNotice.textContent=e.message;els.hubStatus.textContent=e.message;}}
   }
-  function apply(r,live=false) {
+  function apply(r,live=false,origin=null) {
     if(!live){stopHubUpdates();stopTableTimers();setComputerMode(false);closeResultDialog();reviewedResultId=null;epoch++;}
     match=r.table;tableVersion=match.version;state.online.roomCode=match.id;
     const g=r.game;
@@ -234,15 +234,15 @@ const GamesClub = (() => {
     if(priorRack && priorRack.length===next.length&&priorRack.every((t,i)=>t.id===next[i].id))g.players[match.seat].hand=priorRack;
     const projected={...g,roomCode:match.cpu?"Computer table":"Friends table",
       players:g.players.map(p=>({...p,hand:p.hand||Array(p.count).fill({})})),boneyard:Array(g.stockCount).fill({})};
-    applyRemoteGame(projected,live);configureOnlineControls();
+    applyRemoteGame(projected,live,origin);configureOnlineControls();
   }
-  async function move(body){
+  async function move(body,origin=null){
     if(!match||acting)return;
     const gen=epoch,id=match.id,previousResult=body.type==="next"?state.roundResult?.id:null;acting=true;
     try{const r=await api("tables/"+id+"/action",{...body,version:tableVersion});
       if(gen===epoch&&match?.id===id&&r.table.version>=tableVersion){
         if(previousResult){reviewedResultId=previousResult;storage("localStorage","setItem",keyForReview(id),previousResult);}
-        apply(r,true);
+        apply(r,true,origin);
       }
     }catch(e){if(gen===epoch)els.statusTitle.textContent=e.message;}
     finally{if(gen===epoch){acting=false;refresh();}}

@@ -765,6 +765,9 @@ input[type="email"] {
   transform-origin: center;
 }
 
+.board.rack-arrival { z-index: 2; }
+.board.rack-arrival .board-art svg { overflow: visible; }
+
 .arrival-ring {
   fill: none;
   stroke: #ffcf73;

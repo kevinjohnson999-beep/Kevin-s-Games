@@ -55,8 +55,9 @@ let displayedResultId = null;
 let showScoringEnds = false;
 let boardLayoutCache = null;
 let renderedRack = null;
-let opponentMove = null;
+let tileArrival = null;
 let tileDrag = null;
+let heldDrop = null;
 let ignoreDragClick = false;
 let activeFriendKey = savedGameStorageKey;
 let hubTimer = null;
@@ -742,7 +743,7 @@ async function joinOnlineRoom() {
 }
 
 function setOnlineRoom(code) {
-  clearOpponentMove();
+  clearTileArrival();
   if (state.online.roomCode !== code) reviewedResultId = null;
   state.online.roomCode = code;
   state.online.joining = false;
@@ -817,7 +818,7 @@ function appendedTiles(before, after) {
   return added;
 }
 
-function observeRoomMove(game, nextBoard, live) {
+function observeRoomMove(game, nextBoard, live, origin) {
   const mine = onlineSeat(), players = game.players || [];
   const round = game.round || 1;
   const watching = live && !document.hidden && mine >= 0 && state.players.length === players.length
@@ -826,23 +827,30 @@ function observeRoomMove(game, nextBoard, live) {
   const added = watching ? appendedTiles(state.board, nextBoard) : null;
   if (added && sameFaces(state.board.spinner, nextBoard.spinner)) nextBoard.spinner = state.board.spinner;
   if (added && !added.length) return;
-  clearOpponentMove();
+  clearTileArrival();
   if (added?.length !== 1 || !state.started || state.roundPending) return;
   const lost = players.flatMap((p, i) => (p.hand?.length || 0) < state.players[i].hand.length ? [i] : []);
   const next = game.current || 0;
   const previous = game.roundPending || !game.started ? next : (next + players.length - 1) % players.length;
   // A player can draw and then play between polls, leaving their count unchanged.
   const seat = lost.length === 1 ? lost[0] : !lost.length && previous === state.current ? previous : -1;
-  if (seat < 0 || seat === mine) return;
+  if (seat < 0) return;
   const { side, index } = added[0];
-  cueOpponentMove(seat, side, index);
-  return playMessage(players[seat], side === "center" ? nextBoard.spinner : nextBoard[side][index], boardScore(nextBoard));
+  const tile = side === "center" ? nextBoard.spinner : nextBoard[side][index];
+  if (seat === mine) {
+    // Only this device's accepted play has a rack origin; polls and resumes never do.
+    if (!origin || !(sameFaces(origin, tile) || (origin.left === tile.right && origin.right === tile.left))) return;
+    cueTileArrival(seat, side, index, origin);
+  } else {
+    cueTileArrival(seat, side, index);
+  }
+  return playMessage(players[seat], tile, boardScore(nextBoard));
 }
 
-function applyRemoteGame(game, live = false) {
+function applyRemoteGame(game, live = false, origin = null) {
   state.online.applyingRemote = true;
   const board = restoreBoard(game.board, live && state.started && state.round === game.round ? state.board : null);
-  const played = observeRoomMove(game, board, live);
+  const played = observeRoomMove(game, board, live, origin);
   state.players = (game.players || []).map(p => ({ ...p, hand: p.hand || [] }));
   state.boneyard = game.boneyard || [];
   state.board = board;
@@ -1317,7 +1325,7 @@ function clearTable() {
 
 function startRound() {
   state.lastPlay = null;
-  clearOpponentMove();
+  clearTileArrival();
   state.roundPending = false;
   Object.assign(state, TableRules.dealRound(state));
   // A phone can poll after the next deal. Keep the finished racks in that room snapshot.
@@ -1411,9 +1419,10 @@ function boardAfterPlay(tile, side, board = state.board) {
   return TableRules.boardAfterPlay(tile, side, board);
 }
 
-function stopTableTimers(keepOpponentMove = false) {
+function stopTableTimers(keepTileArrival = false) {
   endTileGesture(false);
-  if (!keepOpponentMove) clearOpponentMove();
+  clearHeldDrop();
+  if (!keepTileArrival) clearTileArrival();
   if (computerTimer != null) window.clearTimeout(computerTimer);
   if (dealTimer != null) window.clearTimeout(dealTimer);
   computerTimer = null;
@@ -1453,9 +1462,9 @@ function takeComputerTurn() {
   else passTurn();
 }
 
-function playTile(tileId, side) {
+function playTile(tileId, side, origin = null) {
   if (!state.started || state.roundPending || waitingOnline()) return;
-  if (club?.match) return club.move({type:"play",tileId,side});
+  if (club?.match) return club.move({type:"play",tileId,side}, origin);
   const player = currentPlayer();
   const tileIndex = player.hand.findIndex((tile) => tile.id === tileId);
   if (tileIndex < 0) return;
@@ -1465,8 +1474,8 @@ function playTile(tileId, side) {
   const nextBoard = boardAfterPlay(tile, side);
   state.lastPlay = TableRules.lastMove(player.name,tile,side,state.board,boardScore(nextBoard));
   const atCenter = nextBoard.spinner !== state.board.spinner;
-  clearOpponentMove();
-  if (isComputerTurn()) cueOpponentMove(state.current, atCenter ? "center" : side, atCenter ? -1 : state.board[side].length);
+  clearTileArrival();
+  if (origin || isComputerTurn()) cueTileArrival(state.current, atCenter ? "center" : side, atCenter ? -1 : state.board[side].length, origin);
   player.hand.splice(tileIndex, 1);
   state.board = nextBoard;
   TableRules.recordTurn(state, "play");
@@ -1588,7 +1597,7 @@ function restoreRoundResult(result, round, finished) {
 
 function finishRound(winner, lastPlay = null) {
   if (!state.started || state.roundPending) return;
-  if (!lastPlay) clearOpponentMove();
+  if (!lastPlay) clearTileArrival();
   const winnerPips = handPips(winner);
   const tablePips = state.players.reduce((sum, player) => sum + handPips(player), 0);
   const points = roundToNearestFive(Math.max(0, tablePips - winnerPips));
@@ -1631,7 +1640,7 @@ function findLowestPipPlayer() {
 function render(message = "", publish = true) {
   endTileGesture(false);
   const player = currentPlayer() || state.players[0];
-  els.appShell.classList.toggle("setup-only", !state.started && !opponentMove);
+  els.appShell.classList.toggle("setup-only", !state.started && !tileArrival);
   els.roundLabel.textContent = state.started
     ? `Round ${state.roundPending ? state.round - 1 : state.round}`
     : state.players.length
@@ -1685,7 +1694,7 @@ function renderPlayers(list = els.playersList) {
   state.players.forEach((player, index) => {
     const row = document.createElement("div");
     row.className = `player-row ${index === state.current && state.started ? "active" : ""}`;
-    if (index === opponentMove?.seat) row.classList.add("played-from");
+    if (index === tileArrival?.seat) row.classList.add("played-from");
     const avatar = document.createElement("div");
     avatar.className = "avatar";
     avatar.style.background = player.color;
@@ -1850,35 +1859,38 @@ function boardTileMarkup({ side, index, width, height, x, y, first, second, reve
     ${arriving ? `<g class="arriving-domino">${faceArt}${mark}${ring}</g>` : faceArt+mark}</g>`;
 }
 
-function cueOpponentMove(seat, side, index) {
+function cueTileArrival(seat, side, index, origin = null) {
   if (document.hidden || els.appShell.classList.contains("hidden") || typeof els.board.animate !== "function") return;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  opponentMove = { seat, side, index, reduced, start: performance.now(), duration: reduced ? 350 : 610 };
+  tileArrival = { seat, side, index, origin, reduced, start: performance.now(), duration: reduced ? 350 : origin?.dropped ? 320 : 610 };
+  els.board.classList.toggle("rack-arrival", Boolean(origin) && !reduced);
 }
 
-function clearOpponentMove() {
-  const move = opponentMove;
+function clearTileArrival() {
+  const move = tileArrival;
   if (!move) return;
-  opponentMove = null;
+  tileArrival = null;
+  els.board.classList.remove("rack-arrival");
   move.flight?.cancel();
   move.halo?.cancel();
   const piece = els.boardArt.querySelector(".arriving-domino");
   piece?.querySelector(".arrival-ring")?.remove();
   piece?.classList.remove("arriving-domino");
   els.playersList.children[move.seat]?.classList.remove("played-from");
+  if (move.origin && state.started && state.needsHandoff) renderHandoff();
   if (state.rematchAvailable || state.roundResult || state.roundPending) {
     if (!state.started && state.rematchAvailable) els.appShell.classList.add("setup-only");
     renderRematch();
   }
 }
 
-function animateOpponentMove(scene, tile) {
-  const move = opponentMove;
+function animateTileArrival(scene, tile) {
+  const move = tileArrival;
   if (!move) return;
   const elapsed = performance.now() - move.start;
   const piece = els.boardArt.querySelector(".arriving-domino");
   if (!tile || !piece || elapsed >= move.duration || !els.board.clientWidth) {
-    clearOpponentMove();
+    clearTileArrival();
     return;
   }
   // The board can redraw while a finger is choosing an end. Resume the same
@@ -1887,14 +1899,24 @@ function animateOpponentMove(scene, tile) {
   move.halo?.cancel();
   if (!move.reduced) {
     const board = els.board.getBoundingClientRect();
-    const row = els.playersList.children[move.seat].getBoundingClientRect();
-    const bound = (p, size, pad) => Math.max(pad, Math.min(size - pad, p));
-    const sx = bound(row.left + row.width / 2 - board.left, board.width, tile.width * scene.scale / 2 + 4);
-    const sy = bound(row.top + row.height / 2 - board.top, board.height, tile.height * scene.scale / 2 + 4);
+    let sx, sy, pose;
+    if (move.origin) {
+      const o = move.origin, horizontal = tile.width > tile.height, firstOnTop = tile.first === o.left;
+      sx = o.x - board.left; sy = o.y - board.top;
+      const angle = horizontal ? (firstOnTop ? 90 : -90) : firstOnTop ? 0 : 180;
+      const scaleX = (horizontal ? o.height : o.width) / (tile.width * scene.scale);
+      const scaleY = (horizontal ? o.width : o.height) / (tile.height * scene.scale);
+      pose = `rotate(${angle}deg) scale(${scaleX}, ${scaleY})`;
+    } else {
+      const row = els.playersList.children[move.seat].getBoundingClientRect();
+      const bound = (p, size, pad) => Math.max(pad, Math.min(size - pad, p));
+      sx = bound(row.left + row.width / 2 - board.left, board.width, tile.width * scene.scale / 2 + 4);
+      sy = bound(row.top + row.height / 2 - board.top, board.height, tile.height * scene.scale / 2 + 4);
+      pose = `rotate(${sx < scene.offsetX + tile.cx * scene.scale ? -8 : 8}deg) scale(.94)`;
+    }
     const dx = (sx - scene.offsetX) / scene.scale - tile.cx, dy = (sy - scene.offsetY) / scene.scale - tile.cy;
-    const tilt = dx < 0 ? -8 : 8;
     move.flight = piece.animate([
-      { transform: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(.94)`, easing: "cubic-bezier(.24,.62,.28,1)" },
+      { transform: `translate(${dx}px, ${dy}px) ${pose}`, easing: "cubic-bezier(.24,.62,.28,1)" },
       { transform: "none", offset: 0.72 }, { transform: "none" },
     ], move.duration);
     move.flight.currentTime = elapsed;
@@ -1904,7 +1926,7 @@ function animateOpponentMove(scene, tile) {
     : [{opacity: 0}, {opacity: 0, offset: .45}, {opacity: 1, offset: .72}, {opacity: 0}], move.duration);
   move.halo = halo;
   halo.currentTime = elapsed;
-  halo.onfinish = () => { if (opponentMove === move && move.halo === halo) clearOpponentMove(); };
+  halo.onfinish = () => { if (tileArrival === move && move.halo === halo) clearTileArrival(); };
 }
 
 function renderBoard(moves = selectedMoves(tileDrag?.ghost ? tileDrag.tileId : state.selectedId)) {
@@ -1914,7 +1936,7 @@ function renderBoard(moves = selectedMoves(tileDrag?.ghost ? tileDrag.tileId : s
   els.boardTargets.innerHTML = "";
   els.emptyBoard.classList.toggle("hidden", Boolean(board.spinner) || moves.length > 0);
   if (!board.spinner) {
-    clearOpponentMove();
+    clearTileArrival();
     els.boardArt.innerHTML = "";
     els.openingHint.textContent = state.round === 1 ? "The highest double opens the round." : "Any tile can open this round.";
     ends.right = { x: w / 2, y: h / 2 };
@@ -1929,12 +1951,12 @@ function renderBoard(moves = selectedMoves(tileDrag?.ghost ? tileDrag.tileId : s
     const scoring = showScoringEnds ? scoringFaces(board) : [];
     const lines = moves.map(({ side }) => ends[side]).filter(Boolean).map(p =>
       `<path d="M${p.fromX} ${p.fromY}L${p.x} ${p.y}" stroke="#ffe28b" stroke-width="2" stroke-dasharray="3 2"/>`).join("");
-    const arriving = opponentMove && scene.tiles.find(t => t.side === opponentMove.side && t.index === opponentMove.index);
+    const arriving = tileArrival && scene.tiles.find(t => t.side === tileArrival.side && t.index === tileArrival.index);
     const settled = arriving ? scene.tiles.filter(t => t !== arriving) : scene.tiles;
     els.boardArt.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Played dominoes"
       viewBox="0 0 ${w} ${h}" fill="#19201c">${lines}<g transform="translate(${scene.offsetX} ${scene.offsetY}) scale(${scene.scale})">
       ${settled.map(t => boardTileMarkup(t, scoring)).join("")}${arriving ? boardTileMarkup(arriving, scoring, true) : ""}</g></svg>`;
-    animateOpponentMove(scene, arriving);
+    animateTileArrival(scene, arriving);
   }
   for (const { side, points, label, tileId } of moves) {
     const end = ends[side];
@@ -2041,9 +2063,29 @@ function playSelectedEnd(side, tileId = state.selectedId) {
   if (state.selectedId === tileId) playHandEnd(tileId, side);
 }
 
-function playHandEnd(tileId, side) {
-  if (!selectedMoves(tileId).some(move => move.side === side)) return false;
-  playTile(tileId, side);
+function handOrigin(tileId, drag) {
+  const source = drag?.ghost || [...els.hand.children].find(b => b.dataset.tileId === tileId);
+  const rect = source?.getBoundingClientRect?.();
+  if (!rect?.width || !rect.height) return null;
+  const tile = currentPlayer().hand.find(t => t.id === tileId);
+  let x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+  if (!drag) {
+    // A selected tile may have scrolled out of the rack before the end was tapped.
+    const rack = els.hand.getBoundingClientRect();
+    x = Math.max(rack.left, Math.min(rack.right, x));
+    y = Math.max(rack.top, Math.min(rack.bottom, y));
+  }
+  return { x, y, width:rect.width, height:rect.height, left:tile.left, right:tile.right, dropped:Boolean(drag) };
+}
+
+function playHandEnd(tileId, side, drag = null) {
+  if (heldDrop || !selectedMoves(tileId).some(move => move.side === side)) return false;
+  const reply = playTile(tileId, side, handOrigin(tileId, drag));
+  if (reply && drag) {
+    // Leave the lifted tile at the release point until the private table answers.
+    heldDrop = drag;
+    reply.finally(() => { if (heldDrop === drag) clearHeldDrop(); });
+  }
   return true;
 }
 
@@ -2068,10 +2110,11 @@ function renderActions(moves = selectedMoves()) {
 }
 
 function renderHandoff() {
-  els.handoffOverlay.classList.toggle("hidden", !state.started || !state.needsHandoff);
+  const ready = state.started && state.needsHandoff && !tileArrival?.origin;
+  els.handoffOverlay.classList.toggle("hidden", !ready);
   els.handoffName.textContent = currentPlayer()?.name || "Next player";
   els.handoffError.textContent = "";
-  if (state.started && state.needsHandoff) {
+  if (ready) {
     els.handoffPassword.value = "";
     window.setTimeout(() => els.handoffPassword.focus(), 0);
   }
@@ -2112,7 +2155,7 @@ function renderRematch() {
   const result = state.roundResult?.round === round ? state.roundResult : null;
   const review = state.started && (state.roundPending || result) && reviewedResultId !== (result?.id || String(round));
   els.nextRoundBtn.disabled = !review;
-  if ((!final && !review) || (opponentMove && !els.rematchOverlay.open)) {
+  if ((!final && !review) || (tileArrival && !els.rematchOverlay.open)) {
     closeResultDialog();
     return;
   }
@@ -2264,7 +2307,7 @@ function updateHandScroll() {
 }
 
 function beginTileGesture(event, source, tileId) {
-  if (tileDrag || event.isPrimary === false || event.button !== 0 || source.disabled) return;
+  if (tileDrag || heldDrop || event.isPrimary === false || event.button !== 0 || source.disabled) return;
   const moves = selectedMoves(tileId);
   if (!moves.length) return;
   tileDrag = { id: event.pointerId, type: event.pointerType, source, tileId, moves,
@@ -2335,15 +2378,24 @@ function moveTileGesture(event) {
   if (event.cancelable) event.preventDefault();
 }
 
+function clearHeldDrop() {
+  if (!heldDrop) return;
+  heldDrop.ghost.remove();
+  heldDrop.source.classList.remove("drag-origin");
+  heldDrop = null;
+}
+
 function endTileGesture(redraw = true, blockClick = true) {
   const drag = tileDrag;
   if (!drag) return;
   tileDrag = null;
   if (blockClick) ignoreDragClick = true;
   if (!drag.ghost) return;
-  drag.ghost.remove();
+  if (heldDrop !== drag) {
+    drag.ghost.remove();
+    drag.source.classList.remove("drag-origin");
+  }
   document.body.classList.remove("dragging-domino");
-  drag.source.classList.remove("drag-origin");
   if (drag.source.hasPointerCapture?.(drag.id)) drag.source.releasePointerCapture(drag.id);
   if (redraw) {
     const moves = selectedMoves();
@@ -2364,11 +2416,8 @@ function releaseTileGesture(event) {
   drag.y = event.clientY;
   markDropTarget(drag);
   const current = drag.player === currentPlayer() && drag.board === state.board;
-  endTileGesture(false);
-  if (current && drag.side && playHandEnd(drag.tileId, drag.side)) return;
-  const moves = selectedMoves();
-  renderBoard(moves);
-  renderActions(moves);
+  const played = current && drag.side && playHandEnd(drag.tileId, drag.side, drag);
+  endTileGesture(!played || heldDrop === drag);
 }
 
 function dominoElement(tile, interactive = true) {
@@ -2452,7 +2501,7 @@ window.addEventListener?.("pointercancel", cancelPointer);
 els.hand.addEventListener("lostpointercapture", cancelPointer);
 window.addEventListener?.("blur", () => endTileGesture());
 document.addEventListener?.("visibilitychange", () => {
-  if (document.hidden) { clearOpponentMove(); endTileGesture(); }
+  if (document.hidden) { clearTileArrival(); endTileGesture(); clearHeldDrop(); }
   else checkDeviceLogin();
 });
 window.addEventListener?.("keydown", event => {
