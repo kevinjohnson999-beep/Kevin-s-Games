@@ -126,6 +126,11 @@ button:disabled {
   margin: 14px 0 6px;
 }
 
+.history-games-list { display: grid; gap: 8px; }
+.history-games-list:empty { display: none; }
+.history-games-list .open-game { grid-template-columns: minmax(0, 1fr); }
+.history-games-list .turn-label { justify-self: start; max-width: 100%; }
+
 .open-game {
   width: 100%;
   min-height: 74px;

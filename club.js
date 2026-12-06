@@ -10,7 +10,6 @@ const GamesClub = (() => {
   } catch {}
   const storageKey="kevins-games-session:"+base;
   let deviceMode=!base, credentials=null, user=null, match=null, tables=[],timer=null,epoch=0,acting=false,resetToken="",tableVersion=0;
-  let recentQuit=null;
   const params=new URL(location.href).searchParams;
   let linked=params.get("table");
   const keyForReview=id=>"kevins-games-review:"+base+":"+user?.name+":"+id;
@@ -41,7 +40,7 @@ const GamesClub = (() => {
     enterGameShelf(u); configureOnlineControls(); refresh();
   }
   function end(clearStored=true) {
-    epoch++; clearTimeout(timer); tables=[]; recentQuit=null; user=null;
+    epoch++; clearTimeout(timer); tables=[]; user=null;
     if(match){leave();state.online.roomCode="";}
     if(clearStored)forget();else credentials=null;
     document.body.classList.remove("club-account"); el("shelfInvites").hidden=true;
@@ -145,14 +144,14 @@ const GamesClub = (() => {
     const n=++lookup,gen=epoch,id=match?.id;
     clearTimeout(timer);
     try {
-      const result=await api(id?"tables/"+id:"tables");
+      const result=await api(id?"tables/"+id:"tables/open");
       if(n!==lookup||gen!==epoch||id!==match?.id)return;
       if(id) {if(result.table.version>tableVersion && !acting)apply(result,true);}
       else {
-        const changed=JSON.stringify(tables)!==JSON.stringify(result.tables)||recentQuit?.id!==result.recentQuit?.id;
-        tables=result.tables;recentQuit=result.recentQuit||null;
+        const changed=JSON.stringify(tables)!==JSON.stringify(result.tables);
+        tables=result.tables;
         if(changed)dashboard();
-        if(linked){const t=tables.find(t=>t.id===linked);linked=null;if(t){chooseDominoes();if(t.status==="playing"||t.status==="finished")await open(t.id);}}
+        if(linked){const t=tables.find(t=>t.id===linked);linked=null;if(t){chooseDominoes();if(t.status==="playing")await open(t.id);}}
         if(els.hubStatus.dataset.connection){els.hubStatus.textContent="";delete els.hubStatus.dataset.connection;}
       }
     }catch(e){if(n!==lookup||gen!==epoch)return;
@@ -165,8 +164,6 @@ const GamesClub = (() => {
   }
   function dashboard() {
     if(!user)return;
-    const notice=el("recentQuit"),message=recentQuit?recentQuit.name+" quit the game. The table is closed.":"";
-    notice.textContent=message;notice.hidden=!message||els.hubStatus.textContent===message;
     const list=els.openGamesList, invites=tables.filter(t=>t.reply==="pending"&&t.status==="pending");
     el("shelfInvites").hidden=!invites.length;el("shelfInvites").textContent="Challenges ("+invites.length+")";
     const focus=list.contains(document.activeElement)?document.activeElement.dataset.focus:null;
@@ -190,7 +187,7 @@ const GamesClub = (() => {
       }
       const b=document.createElement("button"),name=document.createElement("strong"),turn=document.createElement("small"),detail=document.createElement("span");
       b.type="button";b.className="open-game"+(t.status==="playing" && t.seat===t.current?" my-turn":"");b.dataset.focus=t.id;b.onclick=()=>open(t.id);
-      name.textContent=names;turn.className="turn-label";turn.textContent=Number.isInteger(t.timedOutSeat)?timeoutLabel(t.timedOutSeat,t.seat,t.players.length):t.status==="finished"?"Final score":t.roundPending?"Round recap":t.current===t.seat?"Your turn":"Waiting for "+t.players[t.current].name;
+      name.textContent=names;turn.className="turn-label";turn.textContent=t.roundPending?"Round recap":t.current===t.seat?"Your turn":"Waiting for "+t.players[t.current].name;
       detail.textContent="Round "+(t.roundPending?t.round-1:t.round)+" · First to "+t.target+(t.turnDeadline?" · Due "+formatDeadline(t.turnDeadline):"");b.append(name,turn,detail);list.append(b);
     }
     if(focus)[...list.querySelectorAll("button")].find(b=>b.dataset.focus===focus)?.focus({preventScroll:true});
@@ -217,23 +214,24 @@ const GamesClub = (() => {
     }catch(e){if(gen===epoch){const box=replay?els.resultRound:el("challengeMessage");box.hidden=false;box.textContent=e.message;}}
     finally{button.disabled=false;}
   }
-  async function open(id){
+  async function open(id,previous=null){
     const gen=epoch;
-    try{const r=await api("tables/"+id);if(gen!==epoch||!user)return;
+    try{const r=await api("tables/"+id);if(gen!==epoch||!user||previous!==null&&(!els.gameHistoryDialog.open||previous!==historyRequest))return;
+      if(previous!==null)els.gameHistoryDialog.close();
       if(r.game){apply(r);timeLater();}else await refresh();
-    }catch(e){if(gen===epoch)els.hubStatus.textContent=e.message;}
+    }catch(e){if(gen===epoch)(previous===null?els.hubStatus:els.gameHistoryStatus).textContent=e.message;}
   }
   async function computer() {
     const gen=epoch;
-    try{const result=await api("tables");if(gen!==epoch)return;tables=result.tables;
+    try{const result=await api("tables/open");if(gen!==epoch)return;tables=result.tables;
       const t=tables.find(t=>t.cpu&&t.status==="playing");if(t)await open(t.id);else showNewGameSetup(true);
     }catch(e){if(gen===epoch){els.lobbyNotice.textContent=e.message;els.hubStatus.textContent=e.message;}}
   }
   function apply(r,live=false,origin=null) {
+    if(r.table.status==="finished")tables=tables.filter(t=>t.id!==r.table.id);
     if(r.table.status==="quit"){
       tables=tables.filter(t=>t.id!==r.table.id);
       const mine=r.table.reply==="quit",name=r.game.quitBy;
-      if(!mine)recentQuit={id:r.table.id,name};
       returnAfterQuit(mine?"You quit the game.":name+" quit the game. The table is closed.");
       dashboard();
       return;
@@ -273,6 +271,7 @@ const GamesClub = (() => {
   function leave() {epoch++;lookup++;match=null;tableVersion=0;acting=false;clearTimeout(timer);if(user)timeLater();}
   return {get enabled(){return !deviceMode;},get user(){return user;},get match(){return match;},init,signin,signout,paintAuth,
     dashboard,refresh,setup,create,computer,move,quit,leave,
+    history:()=>api("tables/history").then(r=>r.tables),openResult:open,
     reviewed(){return match?storage("localStorage","getItem",keyForReview(match.id)):null;},
     review(id){if(match)storage("localStorage","setItem",keyForReview(match.id),id);}};
 })();

@@ -85,10 +85,10 @@
         </div>
         <div id="openGamesList" class="open-games-list"></div>
         <p id="hubStatus" class="hub-status" role="status"></p>
-        <p id="recentQuit" class="hub-status" hidden></p>
         <button id="continueGameBtn" class="secondary-btn">Continue selected game</button>
         <button id="computerGameBtn" class="primary-btn">Play against computer</button>
         <button id="startNewGameBtn" class="secondary-btn">Start game with friends</button>
+        <button id="gameHistoryBtn" type="button" class="secondary-btn" aria-haspopup="dialog" aria-controls="gameHistoryDialog">Game history</button>
         <button id="backToShelfBtn" class="secondary-btn">Back to games</button>
       </div>
     </section>
@@ -237,6 +237,17 @@
       </main>
     </div>
 
+    <dialog id="gameHistoryDialog" class="table-dialog" aria-labelledby="gameHistoryTitle">
+      <header class="table-dialog-head">
+        <h2 id="gameHistoryTitle">Game history</h2>
+        <form method="dialog"><button type="submit" class="secondary-btn" autofocus>Close</button></form>
+      </header>
+      <div class="table-dialog-body">
+        <p id="gameHistoryStatus" class="hub-status" role="status"></p>
+        <div id="gameHistoryList" class="history-games-list"></div>
+        <button id="retryHistoryBtn" type="button" class="secondary-btn" hidden>Try again</button>
+      </div>
+    </dialog>
     <dialog id="resetDialog" class="table-dialog" aria-labelledby="resetTitle">
       <form id="resetForm" class="table-dialog-body">
         <h2 id="resetTitle">Reset password</h2>
