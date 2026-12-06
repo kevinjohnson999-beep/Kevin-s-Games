@@ -14,6 +14,7 @@
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./checkers.css" />
+    <link rel="stylesheet" href="./chess.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -78,8 +79,12 @@
           <strong>Checkers</strong><span id="ckShelfNote">Two players</span>
           <i class="ck-mini-board" aria-hidden="true"></i>
         </button>
-        <button id="shelfComputerBtn" class="primary-btn">Play Dominoes against computer</button>
-        <button id="signOutBtn" class="secondary-btn">Sign out</button>
+        <button id="chooseChessBtn" class="game-tile ch-shelf-tile">
+          <strong>Chess</strong><span id="chShelfNote">Two players</span>
+          <svg class="ch-shelf-knight" viewBox="0 0 48 48" aria-hidden="true"><use href="#ch-n"/></svg>
+        </button>
+        <div class="sound-toolbar"><label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label>
+          <button id="signOutBtn" class="secondary-btn">Sign out</button></div>
       </div>
     </section>
 
@@ -105,7 +110,7 @@
     <section id="ckHub" class="entry-screen hidden" aria-label="Checkers open games">
       <div class="entry-card hub-card">
         <header class="entry-heading">
-          <div><span>Checkers</span><h2>Open games</h2></div>
+          <div><span id="ckHubName">Checkers</span><h2>Open games</h2></div>
           <button id="ckQr" type="button" class="secondary-btn invite-qr-btn" aria-haspopup="dialog" aria-controls="qrOverlay" title="Invite a friend to Kevin's Games">
             <svg width="20" height="20" aria-hidden="true"><use href="#qr-symbol"/></svg>Invite QR
           </button>
@@ -121,13 +126,18 @@
     </section>
     <main id="ckTable" class="ck-table hidden" aria-label="Checkers table">
       <div class="ck-layout">
-        <header class="ck-game-head"><div><span>Kevin's Games</span><h1>Checkers</h1></div>
-          <button id="ckBack" type="button" class="secondary-btn">Open games</button></header>
+        <header class="ck-game-head"><div><span>Kevin's Games</span><h1 id="ckTableName">Checkers</h1></div>
+          <div class="ch-head-actions"><button id="chFlip" type="button" class="secondary-btn ch-flip" aria-label="Flip board" title="Flip board" hidden>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg>
+          </button><button id="ckBack" type="button" class="secondary-btn">Open games</button></div></header>
         <div id="ckPlayers" class="ck-players"></div>
         <div id="ckBoard" class="ck-board" role="group" aria-label="Checkers board"></div>
         <section class="ck-controls" aria-label="Match details">
-          <h2 id="ckTurn" aria-live="polite"></h2><p id="ckDue" hidden></p><p id="ckMessage" role="status"></p>
+          <div class="sound-toolbar"><h2 id="ckTurn" aria-live="polite"></h2>
+            <label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label></div>
+          <p id="ckDue" hidden></p><p id="ckMessage" role="status"></p>
           <button id="ckCancelMove" type="button" class="secondary-btn" hidden>Clear selection</button>
+          <button id="chDraw" type="button" class="secondary-btn" hidden>Claim draw</button>
           <button id="ckRematch" type="button" class="primary-btn" hidden>Rematch</button>
           <details id="ckLog"><summary>Move history</summary><ol id="ckMoves" reversed></ol></details>
           <button id="ckQuit" type="button" class="text-command quit-link" aria-haspopup="dialog">Resign game</button>
@@ -137,12 +147,31 @@
     <dialog id="ckDialog" class="table-dialog" aria-labelledby="ckDialogTitle">
       <form id="ckForm" class="table-dialog-body"><h2 id="ckDialogTitle"></h2>
         <label id="ckNameLabel"><span id="ckNameCaption">Opponent's player name</span><input id="ckName" type="text" maxlength="32" autocomplete="off"></label>
+        <div id="chSetup" hidden>
+          <label>Your pieces<select id="chSeat"><option value="0">White</option><option value="1">Black</option><option value="either">Random color</option></select></label>
+          <label>Computer level<select id="chLevel"><option value="1">Casual</option><option value="2">Club</option></select></label>
+        </div>
         <p id="ckPrompt" class="hub-status"></p><div id="ckPast" class="history-games-list"></div>
         <p id="ckError" role="status" class="form-error"></p>
         <div class="dialog-actions"><button id="ckClose" type="button" class="secondary-btn">Cancel</button>
           <button id="ckSubmit" type="submit" class="primary-btn">Send challenge</button></div>
       </form>
     </dialog>
+    <dialog id="chPromote" class="table-dialog" aria-labelledby="chPromotionTitle">
+      <div class="table-dialog-body"><h2 id="chPromotionTitle">Promote your pawn</h2>
+        <div id="chChoices" class="ch-promotion-choices"></div>
+        <button id="chCancelPromotion" type="button" class="secondary-btn">Cancel</button>
+      </div>
+    </dialog>
+    <svg xmlns="http://www.w3.org/2000/svg" class="ch-definitions" aria-hidden="true" focusable="false"><defs>
+      <symbol id="ch-base" viewBox="0 0 48 48"><path d="M14 36h20l3 4v3H11v-3z"/><path class="ch-detail" d="M14 39h20"/></symbol>
+      <symbol id="ch-p" viewBox="0 0 48 48"><path d="M17 36c5-6 5-11 4-14-3-1-5-3-5-7a8 8 0 1 1 16 0c0 4-2 6-5 7-1 3-1 8 4 14z"/><use href="#ch-base"/></symbol>
+      <symbol id="ch-r" viewBox="0 0 48 48"><path d="M13 7h5v5h4V7h4v5h4V7h5v12l-5 4 2 13H16l2-13-5-4z"/><path class="ch-detail" d="M17 19h14M18 23h12"/><use href="#ch-base"/></symbol>
+      <symbol id="ch-n" viewBox="0 0 48 48"><path d="m13 36 2-6 7-7-7 4-6-3 3-7 7-8 3-1 1-5 4 5 4-2 3 7c5 6 4 15 1 23z"/><path class="ch-detail" d="m17 18 3-2m9-3c4 6 4 12 2 17M11 23l3-1"/><use href="#ch-base"/></symbol>
+      <symbol id="ch-b" viewBox="0 0 48 48"><path d="M17 36c2-4 3-6 3-10-4-2-6-5-5-9 1-5 6-8 9-13 3 5 8 8 9 13 1 4-1 7-5 9 0 4 1 6 3 10z"/><path class="ch-detail" d="m25 11-5 8m-1 7h10"/><use href="#ch-base"/></symbol>
+      <symbol id="ch-q" viewBox="0 0 48 48"><path d="m10 15 8 7 6-13 6 13 8-7-5 15H15zM17 30h14l2 6H15z"/><circle cx="9" cy="13" r="3"/><circle cx="24" cy="7" r="3"/><circle cx="39" cy="13" r="3"/><use href="#ch-base"/></symbol>
+      <symbol id="ch-k" viewBox="0 0 48 48"><path d="M22 4h4v4h4v4h-4v5h-4v-5h-4V8h4z"/><path d="M19 29c-2-4-7-7-7-12 0-5 7-6 12 1 5-7 12-6 12-1 0 5-5 8-7 12l3 7H16z"/><path class="ch-detail" d="M19 29h10"/><use href="#ch-base"/></symbol>
+    </defs></svg>
     <div id="appShell" class="app-shell hidden">
       <aside class="sidebar" aria-label="Game setup and players">
         <div class="brand">
@@ -314,7 +343,8 @@
         <form method="dialog"><button type="submit" class="secondary-btn" autofocus>Close</button></form>
       </header>
       <div class="table-dialog-body">
-        <h3>Scores</h3>
+        <div class="sound-toolbar"><h3>Scores</h3>
+          <label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label></div>
         <div id="tableRoster" class="table-roster"></div>
         <dl class="table-facts">
           <div><dt>Boneyard</dt><dd id="tableStock"></dd></div>
@@ -377,7 +407,8 @@
 
     <dialog id="rematchOverlay" class="result-dialog hidden" aria-labelledby="rematchTitle">
       <div class="result-content">
-        <p id="resultRound" class="result-round">Table complete</p>
+        <div class="sound-toolbar"><p id="resultRound" class="result-round">Table complete</p>
+          <label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label></div>
         <h2 id="rematchTitle" tabindex="-1" autofocus>Play again?</h2>
         <p id="timeoutReason" class="result-score" hidden></p>
         <section id="finalScores" hidden>
@@ -440,8 +471,11 @@
     <script src="./board-layout.js"></script>
     <script src="./table-rules.js"></script>
     <script src="./club-config.js"></script>
+    <script src="./game-audio.js"></script>
     <script src="./club.js"></script>
     <script src="./checkers-rules.js"></script>
+    <script src="./chess-rules.js"></script>
+    <script src="./chess-computer.js"></script>
     <script src="./checkers.js"></script>
     <script src="./app.js"></script>
   </body>

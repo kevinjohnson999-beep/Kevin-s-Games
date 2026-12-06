@@ -1,7 +1,7 @@
 {
   "name": "Kevin's Games",
   "short_name": "Kevin's Games",
-  "description": "Play Dominoes and Checkers with friends on your phone or tablet.",
+  "description": "Play Dominoes, Checkers and Chess with friends on your phone or tablet.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

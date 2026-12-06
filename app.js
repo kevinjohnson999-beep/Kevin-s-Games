@@ -91,7 +91,6 @@ const els = {
   lobbyPlayer: document.querySelector("#lobbyPlayer"),
   lobbyNotice: document.querySelector("#lobbyNotice"),
   chooseDominoesBtn: document.querySelector("#chooseDominoesBtn"),
-  shelfComputerBtn: document.querySelector("#shelfComputerBtn"),
   showAppQrBtn: document.querySelector("#showAppQrBtn"),
   hubInviteQrBtn: document.querySelector("#hubInviteQrBtn"),
   gameHub: document.querySelector("#gameHub"),
@@ -646,6 +645,7 @@ function checkDeviceTimeout() {
   if (!TableRules.forfeitOverdueTurn(state,state.turnDeadline,Date.now())) return false;
   state.turnDeadline=null;state.needsHandoff=false;state.selectedId=null;
   stopTableTimers();
+  announceDominoWin();
   render("Match ended on time.",false);
   return true;
 }
@@ -1081,24 +1081,26 @@ function observeRoomMove(game, nextBoard, live, origin) {
   const previous = game.roundPending || !game.started ? next : (next + players.length - 1) % players.length;
   // A player can draw and then play between polls, leaving their count unchanged.
   const seat = lost.length === 1 ? lost[0] : !lost.length && previous === state.current ? previous : -1;
-  if (seat < 0) return;
   const { side, index } = added[0];
   const tile = side === "center" ? nextBoard.spinner : nextBoard[side][index];
-  if (seat === mine) {
-    // Only this device's accepted play has a rack origin; polls and resumes never do.
-    if (!origin || !(sameFaces(origin, tile) || (origin.left === tile.right && origin.right === tile.left))) return;
-    cueTileArrival(seat, side, index, origin);
-  } else {
-    cueTileArrival(seat, side, index);
-  }
-  return playMessage(players[seat], tile, boardScore(nextBoard));
+  // A confirmed tile can make a sound even when its rack origin is unavailable.
+  const fromMyRack=origin && (sameFaces(origin,tile) || (origin.left===tile.right && origin.right===tile.left));
+  const canLocate=seat>=0 && (seat!==mine || fromMyRack);
+  if (canLocate && seat===mine) cueTileArrival(seat,side,index,origin);
+  else if (canLocate) cueTileArrival(seat,side,index);
+  globalThis.GameAudio?.move("dominoes", dominoLandingDelay());
+  if (canLocate) return playMessage(players[seat], tile, boardScore(nextBoard));
 }
 
 function applyRemoteGame(game, live = false, origin = null) {
   state.online.applyingRemote = true;
+  const following=live && state.started && !reviewingArchive && !els.appShell.classList.contains("hidden")
+    && (!game.tableId || !state.tableId || game.tableId===state.tableId);
+  const previousResult=state.roundResult?.id;
+  if (!live) globalThis.GameAudio?.stop();
   if (game.tableId) state.tableId=game.tableId;
   const board = restoreBoard(game.board, live && state.started && state.round === game.round ? state.board : null);
-  const played = observeRoomMove(game, board, live, origin);
+  const played = observeRoomMove(game, board, following, origin);
   state.players = (game.players || []).map(p => ({ ...p, hand: p.hand || [] }));
   state.boneyard = game.boneyard || [];
   state.board = board;
@@ -1119,6 +1121,8 @@ function applyRemoteGame(game, live = false, origin = null) {
   state.needsHandoff = false;
   state.rematchAvailable = Boolean(game.rematchAvailable);
   state.roundResult = restoreRoundResult(game.roundResult, state.round, state.rematchAvailable);
+  if (following && ((!state.started && state.rematchAvailable) ||
+      (state.started && state.roundResult && state.roundResult.id!==previousResult))) announceDominoWin();
   if (!reviewingArchive && !club?.user && !state.started && (state.rematchAvailable || state.quitBy)) {
     currentDeviceResultId=archiveDeviceGame({...game,onlineRoomCode:state.online.roomCode},currentSaveKey(),state.quitBy,state.online.lastVersion || Date.now());
     if (state.online.roomCode && !state.turnForfeit) clearSavedGame();
@@ -1532,6 +1536,7 @@ async function startGame(options = null) {
     privacyMode = els.privacyMode.checked;
   }
   stopTableTimers();
+  globalThis.GameAudio?.stop();
   setComputerMode(options?.computerGame === true);
   reviewingArchive=null;currentDeviceResultId=null;state.quitBy=null;
   state.tableId=globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
@@ -1634,6 +1639,7 @@ async function confirmQuitGame() {
 }
 
 function clearTable() {
+  globalThis.GameAudio?.stop();
   reviewingArchive=null;currentDeviceResultId=null;state.quitBy=null;
   setDeadlineWake(null);
   if (els.quitDialog.open) els.quitDialog.close();
@@ -1835,6 +1841,7 @@ function playTile(tileId, side, origin = null) {
   player.hand.splice(tileIndex, 1);
   state.board = nextBoard;
   TableRules.recordTurn(state, "play");
+  globalThis.GameAudio?.move("dominoes", dominoLandingDelay());
 
   state.selectedId = null;
   state.blockedPasses = 0;
@@ -1927,6 +1934,7 @@ function completeTable(message) {
   state.started = false;
   state.needsHandoff = false;
   state.rematchAvailable = state.players.length > 0;
+  announceDominoWin();
   currentDeviceResultId=archiveDeviceGame({...serializeGameState(),onlineRoomCode:state.online.roomCode},currentSaveKey());
   clearSavedGame();
   render(message, false);
@@ -1980,6 +1988,7 @@ function finishRound(winner, lastPlay = null) {
   state.round += 1;
   state.roundPending = true;
   state.turnDeadline=null;
+  announceDominoWin();
   render(`${playMessage}${winner.name} wins the round and scores ${points}.`);
   if (!state.online.roomCode) return;
   dealTimer = window.setTimeout(() => {
@@ -2230,6 +2239,18 @@ function cueTileArrival(seat, side, index, origin = null) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   tileArrival = { seat, side, index, origin, reduced, start: performance.now(), duration: reduced ? 350 : origin?.dropped ? 320 : 610 };
   els.board.classList.toggle("rack-arrival", Boolean(origin) && !reduced);
+}
+
+function dominoLandingDelay() {
+  const m=tileArrival;
+  return m && !m.reduced ? Math.max(0, m.duration*.72 - (performance.now()-m.start)) : 0;
+}
+
+function announceDominoWin() {
+  if (state.quitBy) return;
+  const seats=state.turnForfeit?.winners || [state.roundResult?.winner];
+  const names=seats.map(seat=>state.players[seat]?.name).filter(Boolean);
+  if (names.length) globalThis.GameAudio?.win(names,{round:state.started,delay:dominoLandingDelay()});
 }
 
 function clearTileArrival() {
@@ -2934,13 +2955,13 @@ els.authPassword.addEventListener("keydown", (event) => {
 });
 els.chooseDominoesBtn.addEventListener("click", chooseDominoes);
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
-document.querySelector("#chooseCheckersBtn")?.addEventListener("click", () => {
+for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"]])document.querySelector(selector)?.addEventListener("click", () => {
   if(!state.sessionPlayer || !globalThis.CheckersUI)return;
   stopHubUpdates();
   els.gameLobby.classList.add("hidden");
   els.gameHub.classList.add("hidden");
   els.appShell.classList.add("hidden");
-  CheckersUI.open({name:state.sessionPlayer.name,request:club?.user?club.checkers:null,back:showLobby,invite:showAppQRCode});
+  CheckersUI.open({kind,name:state.sessionPlayer.name,request:club?.user?club[kind]:null,back:showLobby,invite:showAppQRCode});
 });
 els.hubInviteQrBtn?.addEventListener("click", showAppQRCode);
 els.continueGameBtn.addEventListener("click", () => continueSavedGame());
@@ -2958,7 +2979,6 @@ window.addEventListener?.("storage", (event) => {
 });
 window.addEventListener?.("pageshow", checkDeviceLogin);
 els.startNewGameBtn.addEventListener("click", () => showNewGameSetup());
-els.shelfComputerBtn.addEventListener("click", openComputerMatch);
 els.computerGameBtn.addEventListener("click", openComputerMatch);
 els.cancelSetupBtn.addEventListener("click", resetToSetup);
 els.leaveComputerBtn.addEventListener("click", resetToSetup);
@@ -2999,6 +3019,7 @@ els.drawBtn.addEventListener("click", drawTile);
 els.passBtn.addEventListener("click", passTurn);
 els.nextRoundBtn.addEventListener("click", () => {
   if (!state.started || !els.rematchOverlay.open) return;
+  globalThis.GameAudio?.stop();
   reviewedResultId = state.roundResult?.id || String(state.round - 1);
   if (club?.match) {
     if (state.roundPending) { reviewedResultId=null; return club.move({type:"next"}); }

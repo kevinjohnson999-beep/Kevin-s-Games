@@ -1,15 +1,19 @@
 globalThis.CheckersUI=(()=>{
-  const el=id=>document.getElementById(id), R=CheckersRules, limit=72*60*60*1000;
+  const el=id=>document.getElementById(id), limit=72*60*60*1000;
   const hub=el("ckHub"), table=el("ckTable"), dialog=el("ckDialog"), board=el("ckBoard");
   const date=new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
   const reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let cfg=null,match=null,pick=[],remote=[],pending=[],timer=null,epoch=0,read=0,busy=false,listKey="",prompt="";
   let motion=null,drag=null,swallowClick=false;
+  let isChess=false,R=CheckersRules,title="Checkers",flipped=false,promotion=null,choicesByMove={};
+  const pieceNames={p:"pawn",n:"knight",b:"bishop",r:"rook",q:"queen",k:"king"};
+  const computerTurn=m=>m?.mode==="cpu"&&m.game.started&&m.game.current!==m.table.seat;
+  const natural=()=>isChess?(match.table.seat===0)!==flipped:match.table.seat===1;
   const current=n=>n===epoch && !!cfg;
   const online=m=>m.mode==="online";
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(label,fn,cls="secondary-btn")=>{const b=node("button",label,cls);b.type="button";b.onclick=fn;return b;};
-  const prefix=()=>"kevins-games-checkers:"+JSON.stringify([cfg.request?"online":"device",cfg.name.normalize("NFKC").toLowerCase()])+":";
+  const prefix=()=>"kevins-games-"+(isChess?"chess":"checkers")+":"+JSON.stringify([cfg.request?"online":"device",cfg.name.normalize("NFKC").toLowerCase()])+":";
   const write=m=>localStorage.setItem(prefix()+m.table.id,JSON.stringify(m));
   function readLocal(id) {
     const raw=localStorage.getItem(prefix()+id);
@@ -29,21 +33,22 @@ globalThis.CheckersUI=(()=>{
     }
     return entries.sort((a,b)=>b.table.updated-a.table.updated);
   }
-  function localStart(mode,other) {
+  function localStart(mode,other,seat=0,level=1) {
     const id=globalThis.crypto?.randomUUID?.()||"local-"+Date.now()+"-"+Math.random().toString(36).slice(2);
-    const g=R.newGame([cfg.name,other]),now=Date.now();
-    const m={mode,game:g,table:{id,seat:0,current:0,version:1,status:"playing",players:g.players.map(p=>({name:p.name})),
-      updated:now,turnDeadline:now+limit,resultPending:false}};
+    const g=R.newGame(seat?[other,cfg.name]:[cfg.name,other]),now=Date.now();
+    const m={mode,level,game:g,table:{id,seat,current:g.current,version:1,status:"playing",players:g.players.map(p=>({name:p.name})),
+      updated:now,turnDeadline:mode==="cpu"&&g.current!==seat?null:now+limit,resultPending:false}};
     write(m);return m;
   }
   function saveLocal(m) {
     const t=m.table,g=m.game;t.current=g.current;t.updated=Date.now();t.version++;
     t.status=g.started?"playing":g.quitBy?"quit":"finished";t.resultPending=!g.started;
-    t.turnDeadline=g.started && (m.mode!=="cpu"||g.current===0)?t.updated+limit:null;write(m);
+    t.turnDeadline=g.started && !computerTurn(m)?t.updated+limit:null;write(m);
   }
   const wrapped=r=>({...r,mode:"online"});
   function clearView() {
-    stopDrag();stopMotion();
+    if(match)globalThis.GameAudio?.stop();
+    stopDrag();stopMotion();cancelPromotion();flipped=false;
     clearTimeout(timer);timer=null;epoch++;read++;busy=false;pick=[];match=null;listKey="";
     if(dialog.open)dialog.close();
     hub.classList.add("hidden");table.classList.add("hidden");
@@ -51,9 +56,9 @@ globalThis.CheckersUI=(()=>{
   function hide() {
     clearView();cfg=null;remote=[];pending=[];
     board.replaceChildren();el("ckPlayers").replaceChildren();el("ckGames").replaceChildren();el("ckPast").replaceChildren();
-    el("ckMoves").replaceChildren();el("ckName").value="";shelfCount(0);
+    el("ckMoves").replaceChildren();el("ckName").value="";shelfCount(0);shelfCount(0,"chess");
   }
-  function shelfCount(n){el("ckShelfNote").textContent=n?(n===1?"1 new challenge":n+" new challenges"):"Two players";}
+  function shelfCount(n,kind){el(kind==="chess"?"chShelfNote":"ckShelfNote").textContent=n?(n===1?"1 new challenge":n+" new challenges"):"Two players";}
   function status(text){el(match?"ckMessage":"ckHubStatus").textContent=text;}
   async function action(fn) {
     if(!cfg||busy)return;
@@ -64,7 +69,7 @@ globalThis.CheckersUI=(()=>{
   }
   function schedule() {
     clearTimeout(timer);if(!cfg)return;
-    timer=setTimeout(tick,document.hidden?12000:match?.mode==="cpu"&&match.game.current===1&&match.game.started?540:match?2200:4500);
+    timer=setTimeout(tick,document.hidden?12000:computerTurn(match)?540:match?2200:4500);
   }
   async function tick() {
     const n=epoch;if(!cfg)return;
@@ -79,13 +84,13 @@ globalThis.CheckersUI=(()=>{
         const m=readLocal(id);
         if(!m)throw Error("This saved game is no longer on this device.");
         if(m.table.version!==match.table.version)receive(m);
-        if(!motion&&m.mode==="cpu"&&m.game.started&&m.game.current===1){
+        if(!motion&&computerTurn(m)){
           await action(async stamp=>{
-            const move=await R.botMove(m.game);
+            const move=isChess?await ChessComputer.move(m.game,m.level):await R.botMove(m.game);
             if(!current(stamp))return;
             const latest=readLocal(id);
             if(latest?.table.version!==m.table.version)return;
-            R.act(latest.game,1,move);saveLocal(latest);status("");receive(latest);
+            R.act(latest.game,latest.game.current,move);saveLocal(latest);status("");receive(latest);
           });
         }
       }
@@ -98,7 +103,12 @@ globalThis.CheckersUI=(()=>{
     clearView();hub.classList.remove("hidden");el("ckChallenge").hidden=!cfg.request;
     el("ckHubStatus").textContent="";loadList();schedule();
   }
-  function open(options){hide();cfg=options;showHub();}
+  function open(options){
+    hide();cfg=options;isChess=options.kind==="chess";R=isChess?ChessRules:CheckersRules;title=isChess?"Chess":"Checkers";
+    el("ckHubName").textContent=el("ckTableName").textContent=title;
+    hub.setAttribute("aria-label",title+" open games");table.setAttribute("aria-label",title+" table");board.setAttribute("aria-label",title+" board");
+    table.classList.toggle("chess-table",isChess);el("chFlip").hidden=!isChess;showHub();
+  }
   async function loadList() {
     const n=epoch,seq=++read;
     try{
@@ -146,9 +156,9 @@ globalThis.CheckersUI=(()=>{
       ...remote.map(t=>[t,"online",false]),...local.filter(m=>m.game.started).map(m=>[m.table,m.mode,false])];
     const key=JSON.stringify(rows);
     if(listKey===key)return;listKey=key;
-    el("ckGames").replaceChildren(...(rows.length?rows.map(args=>listRow(...args)):[node("p","No open Checkers games.","hub-status")]));
+    el("ckGames").replaceChildren(...(rows.length?rows.map(args=>listRow(...args)):[node("p","No open "+title+" games.","hub-status")]));
   }
-  const rank=s=>Math.floor(s/4),file=s=>s%4*2+(1-rank(s)%2);
+  const rank=s=>Math.floor(s/(isChess?8:4)),file=s=>isChess?s%8:s%4*2+(1-rank(s)%2);
   const mid=(from,to)=>((rank(from)+rank(to))/2)*4+Math.floor((file(from)+file(to))/4);
   const tail=a=>a[a.length-1];
   const follows=(path,part)=>part.every((s,i)=>s===path[i]);
@@ -156,7 +166,7 @@ globalThis.CheckersUI=(()=>{
   const square=s=>board.querySelector('[data-square="'+s+'"]');
   const landings=part=>[...new Set(paths.filter(p=>follows(p,part)).map(p=>p[part.length]).filter(Number.isInteger))];
   function startDrag(cell,e,id) {
-    if(!cell||drag||busy||motion||dialog.open||!myTurn()||cell.disabled||!cell.classList.contains("ck-movable"))return null;
+    if(!cell||drag||busy||motion||dialog.open||promotion||!myTurn()||cell.disabled||!cell.classList.contains("ck-movable"))return null;
     const s=Number(cell.dataset.square),part=pick.length>1?pick.slice():[s],targets=landings(part).map(square);
     if(tail(part)!==s||!targets.length)return null;
     const disk=cell.querySelector(".ck-piece"),rect=disk.getBoundingClientRect();
@@ -234,7 +244,7 @@ globalThis.CheckersUI=(()=>{
     const cell=e.target.closest(".ck-square"),d=drag||startDrag(cell,e,null);
     if(!d||d.released||d.cell!==cell||!cell.draggable||!e.dataTransfer){e.preventDefault();return;}
     d.native=true;lift(d);aim(d,e);
-    e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("application/x-kevins-games-checker",cell.dataset.square);
+    e.dataTransfer.effectAllowed="move";e.dataTransfer.setData(isChess?"application/x-kevins-games-chess":"application/x-kevins-games-checker",cell.dataset.square);
     e.dataTransfer.setDragImage?.(d.disk,d.dx,d.dy);
   });
   window.addEventListener("dragover",e=>{
@@ -253,7 +263,7 @@ globalThis.CheckersUI=(()=>{
     if(!motion)return;
     const old=motion;motion=null;
     for(const animation of old.animations)animation.cancel();
-    old.runner.remove();board.removeAttribute("aria-busy");
+    old.runner.remove();old.rook?.remove();board.removeAttribute("aria-busy");
   }
   function settleMotion() {
     if(!motion)return;
@@ -264,7 +274,7 @@ globalThis.CheckersUI=(()=>{
     const diskAt=s=>square(s)?.querySelector(".ck-piece");
     const from=path[0],disk=diskAt(from);if(!disk)return false;
     const runner=node("div",null,"ck-traveller"),run={runner,animations:[]};
-    const dir=match.table.seat===1?1:-1,steps=path.length-1,jump=Math.abs(rank(from)-rank(path[1]))===2;
+    const dir=natural()?1:-1,steps=path.length-1,jump=!isChess&&Math.abs(rank(from)-rank(path[1]))===2;
     const transform=(x,y,scale=1)=>"translate("+x+"%,"+y+"%) scale("+scale+")";
     const pose=(s,scale=1)=>transform((file(s)-file(from))*dir*100,(rank(s)-rank(from))*dir*100,scale);
     const start=disk.parentElement.getBoundingClientRect(),settling=release&&steps===1;
@@ -277,6 +287,16 @@ globalThis.CheckersUI=(()=>{
     runner.append(disk);board.append(runner);motion=run;
     const beat=settling?135:jump?340:240,frames=[{transform:first,offset:0,easing:settling||jump?"ease-out":"ease-in-out"}];
     try{
+      if(isChess){
+        const last=tail(match.game.moves),victim=last.capturedSquare==null?null:diskAt(last.capturedSquare);
+        if(victim)run.animations.push(victim.animate([{opacity:1},{opacity:0}],{delay:beat*.35,duration:beat*.6,fill:"forwards"}));
+        if(last.rook){
+          const [a,b]=last.rook,rook=diskAt(a);
+          if(rook){const r=run.rook=runner.cloneNode(false);r.style.left=((dir===1?file(a):7-file(a))*12.5)+"%";
+            r.style.top=runner.style.top;r.append(rook);board.append(r);
+            run.animations.push(r.animate([{transform:transform(0,0)},{transform:transform((file(b)-file(a))*dir*100,0)}],{duration:beat,easing:"ease-in-out",fill:"both"}));}
+        }
+      }
       for(let i=0;i<steps;i++){
         const to=path[i+1];
         if(jump){
@@ -290,6 +310,7 @@ globalThis.CheckersUI=(()=>{
         frames.push({transform:pose(to),offset:(i+1)/steps,easing:"ease-out"});
       }
       const flight=runner.animate(frames,{duration:steps*beat,fill:"both"});
+      run.duration=steps*beat;
       run.animations.push(flight);
       const done=()=>{if(motion===run)settleMotion();};
       flight.finished.then(done,done);
@@ -297,16 +318,26 @@ globalThis.CheckersUI=(()=>{
     return true;
   }
   function receive(result,d=null) {
-    const release=releasePoint(d);stopDrag();
+    const release=releasePoint(d);stopDrag();cancelPromotion();
     const sameTable=match?.table.id===result.table.id,moves=result.game.moves,last=tail(moves);
     const single=sameTable&&moves.length===match.game.moves.length+1;
+    const finished=sameTable&&match.game.started&&!result.game.started;
     const partial=pick.length>1?pick:[];
     const canAnimate=!motion&&single&&follows(last.path,partial);
     stopMotion();match=result;pick=[];
     // Local multi-jumps already showed the chosen prefix. Remote moves arrive as entire paths.
     if(!canAnimate||!animateRoute(last.path.slice(Math.max(0,partial.length-1)),release))paintBoard();
+    const delay=motion?.duration||0;
+    if(single)globalThis.GameAudio?.move(isChess?"chess":"checkers",delay);
+    const winner=result.game.roundResult?.winner;
+    if(finished&&Number.isInteger(winner))globalThis.GameAudio?.win([result.game.players[winner].name],{delay});
   }
   function piece(p) {
+    if(isChess){
+      const disk=node("span",null,"ck-piece ch-piece"+(p.seat?" ch-black":""));disk.setAttribute("aria-hidden","true");
+      const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),use=document.createElementNS(ns,"use");
+      svg.setAttribute("viewBox","0 0 48 48");use.setAttribute("href","#ch-"+p.type);svg.append(use);disk.append(svg);return disk;
+    }
     const disk=node("span",null,"ck-piece"+(p.seat?" ivory":""));disk.setAttribute("aria-hidden","true");
     if(p.king)disk.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6l5 4 4-7 4 7 5-4-3 12H6zM6 20h12v2H6z"/></svg>';
     return disk;
@@ -314,24 +345,26 @@ globalThis.CheckersUI=(()=>{
   function myTurn(){return match?.game.started && (match.mode==="shared"||match.game.current===match.table.seat);}
   function outcome(m) {
     const {winner,reason}=m.game.roundResult||{};
-    if(winner==null)return reason==="repetition"?"Draw by repetition":"Draw by no progress";
-    return m.game.players[winner].name+" won"+(reason==="timeout"?" on time":reason==="resigned"?" by resignation":"");
+    if(winner==null)return "Draw by "+({repetition:"repetition",fifty:"the 50-move rule",stalemate:"stalemate",material:"insufficient material",fivefold:"fivefold repetition","seventy-five":"the 75-move rule"}[reason]||"no progress");
+    return m.game.players[winner].name+" won"+(reason==="timeout"?" on time":reason==="resigned"?" by resignation":reason==="checkmate"?" by checkmate":"");
   }
   function paintBoard() {
     if(!match||motion)return;
     stopDrag();
-    const g=match.game,t=match.table,{pieces,paths:legal}=R.inspect(g);paths=legal;
+    const g=match.game,t=match.table,{pieces,paths:legal,promotions,checked}=R.inspect(g);paths=legal;choicesByMove=promotions||{};
     if(!paths.some(p=>follows(p,pick)))pick=[];
     const sources=new Set(paths.map(p=>p[0])),canMove=!busy&&!!myTurn();
     next=pick.length?landings(pick):[];
     el("ckPlayers").replaceChildren(...g.players.map((p,i)=>{
       const row=node("div",null,"ck-player"+(g.started&&g.current===i?" active":""));
       const count=pieces.filter(x=>x?.seat===i).length;
-      row.append(node("i",null,"ck-color"+(i?" ivory":"")),node("strong",p.name),node("small",(i?"Ivory":"Red")+" · "+count+(count===1?" piece":" pieces")));return row;
+      const color=isChess?(i?"Black":"White"):(i?"Ivory":"Red");
+      row.append(node("i",null,"ck-color"+(i?" ivory":"")),node("strong",p.name),node("small",color+" · "+count+(count===1?" piece":" pieces")));return row;
     }));
-    const jumped=pick.length>1,forced=paths.length&&Math.abs(rank(paths[0][0])-rank(paths[0][1]))===2;
+    const jumped=pick.length>1,forced=!isChess&&paths.length&&Math.abs(rank(paths[0][0])-rank(paths[0][1]))===2;
     el("ckTurn").textContent=!g.started?outcome(match):jumped?"Continue jumping":
-      (match.mode!=="shared"&&myTurn()?"Your turn":g.players[g.current].name+"'s turn")+(forced?" · Jump required":"");
+      (match.mode!=="shared"&&myTurn()?"Your turn":g.players[g.current].name+"'s turn")+(forced?" · Jump required":isChess&&checked!=null?" · Check":"");
+    el("chDraw").hidden=!(isChess&&g.claimable&&myTurn());el("chDraw").disabled=busy;
     el("ckDue").hidden=!g.started||!t.turnDeadline;
     el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
     el("ckCancelMove").hidden=!pick.length;el("ckCancelMove").disabled=busy;el("ckQuit").hidden=!g.started;el("ckRematch").hidden=g.started;
@@ -342,39 +375,57 @@ globalThis.CheckersUI=(()=>{
     }
     const last=tail(g.moves)?.path||[],cells=[],focused=board.contains(document.activeElement)?document.activeElement.dataset.square:null;
     for(let k=0;k<64;k++){
-      const xy=t.seat===1?k:63-k, y=Math.floor(xy/8),x=xy%8;
-      if((x+y)%2===0){cells.push(node("div",null,"ck-light"));continue;}
-      const s=y*4+Math.floor(x/2),p=pieces[s],dest=next.includes(s);
+      const xy=natural()?k:63-k, y=Math.floor(xy/8),x=xy%8,light=(x+y)%2===0;
+      if(!isChess&&light){cells.push(node("div",null,"ck-light"));continue;}
+      const s=isChess?xy:y*4+Math.floor(x/2),p=pieces[s],dest=next.includes(s);
       const b=button("",()=>tap(s),"ck-square"+(dest?" destination":"")+(tail(pick)===s?" picked":"")
-        +(!pick.length&&(s===last[0]||s===tail(last))?" last":""));
+        +(!pick.length&&(s===last[0]||s===tail(last))?" last":"")+(isChess&&light?" ch-light":"")+(isChess&&s===checked?" in-check":""));
       const movable=canMove&&!!p&&(jumped?s===tail(pick):sources.has(s));
       b.dataset.square=s;b.disabled=!canMove||(!movable&&!dest);
       b.draggable=movable;b.classList.toggle("ck-movable",movable);
-      b.setAttribute("aria-label",R.squareLabel(s)+", "+(p?(p.seat?"Ivory":"Red")+(p.king?" king":" piece"):"empty")+(dest?", legal landing":""));
+      const desc=!p?"empty":isChess?(p.seat?"Black ":"White ")+pieceNames[p.type]:(p.seat?"Ivory":"Red")+(p.king?" king":" piece");
+      const label=R.squareLabel(s);b.setAttribute("aria-label",label+", "+desc+(dest?", legal landing":""));
+      if(isChess){if(k%8===0)b.append(node("span",label[1],"ch-rank"));if(k>=56)b.append(node("span",label[0],"ch-file"));}
       if(p)b.append(piece(p));cells.push(b);
     }
     board.replaceChildren(...cells);
     if(focused!=null)(board.querySelector('[data-square="'+focused+'"]:not(:disabled)')||board.querySelector(".destination")||board.querySelector("button:enabled"))?.focus({preventScroll:true});
-    const log=el("ckMoves");log.replaceChildren(...g.moves.slice().reverse().map(m=>node("li",g.players[m.seat].name+" · "+m.path.map(s=>s+1).join(m.captures?"x":"-")+(m.crowned?" · King":""))));
+    const log=el("ckMoves");log.replaceChildren(...g.moves.map((m,i)=>node("li",isChess?(Math.floor(i/2)+1)+(m.seat?"... ":". ")+m.san+" · "+g.players[m.seat].name:g.players[m.seat].name+" · "+m.path.map(s=>s+1).join(m.captures?"x":"-")+(m.crowned?" · King":""))).reverse());
     if(!g.moves.length)log.append(node("li","No moves yet."));
   }
   function tap(s) {
-    if(!myTurn()||busy||motion||drag)return;
+    if(!myTurn()||busy||motion||drag||promotion)return;
     if(next.includes(s))place(pick,s);
     else if(pick.length<=1&&paths.some(p=>p[0]===s)){pick=pick[0]===s?[]:[s];paintBoard();}
+  }
+  function cancelPromotion(){promotion=null;if(el("chPromote").open)el("chPromote").close();}
+  el("chCancelPromotion").onclick=cancelPromotion;
+  el("chPromote").addEventListener("cancel",()=>{promotion=null;});
+  function choosePromotion(move,allowed){
+    stopDrag();const ref=promotion={id:match.table.id,version:match.table.version};
+    el("chChoices").replaceChildren(...["q","r","b","n"].filter(p=>allowed.includes(p)).map(type=>{
+      const label=pieceNames[type],b=button("",()=>{
+        if(promotion!==ref||match?.table.id!==ref.id||match.table.version!==ref.version||!myTurn()){cancelPromotion();return;}
+        cancelPromotion();commitMove({...move,promotion:type});
+      });
+      b.append(piece({type,seat:match.game.current}),node("span",label[0].toUpperCase()+label.slice(1)));return b;
+    }));el("chPromote").showModal();
+  }
+  function commitMove(move,d=null){
+    const m=match;status("");action(async n=>{
+      let result;
+      if(online(m))result=wrapped(await cfg.request("/"+m.table.id+"/action",{...move,version:m.table.version}));
+      else {result=readLocal(m.table.id);if(result.table.version!==m.table.version)throw Error("The board has changed. Select your piece again.");
+        R.act(result.game,result.game.current,move);saveLocal(result);}
+      if(current(n))receive(result,d);
+    });
   }
   function place(part,s,d=null) {
     const attempt=[...part,s],choices=paths.filter(p=>follows(p,attempt));
     if(!myTurn()||busy||motion||!choices.length){stopDrag();return;}
     if(choices.some(p=>p.length===attempt.length)){
-      const m=match;status("");
-      action(async n=>{
-        const move={type:"move",path:attempt};let result;
-        if(online(m))result=wrapped(await cfg.request("/"+m.table.id+"/action",{...move,version:m.table.version}));
-        else {result=readLocal(m.table.id);if(result.table.version!==m.table.version)throw Error("The board has changed. Select your piece again.");
-          R.act(result.game,result.game.current,move);saveLocal(result);}
-        if(current(n))receive(result,d);
-      });
+      const move={type:"move",path:attempt},allowed=choicesByMove[attempt.join(":")];
+      if(allowed)choosePromotion(move,allowed);else commitMove(move,d);
     }else{
       const release=releasePoint(d);stopDrag();pick=attempt;
       if(!animateRoute(attempt.slice(-2),release))paintBoard();
@@ -390,13 +441,14 @@ globalThis.CheckersUI=(()=>{
     if(busy&&match)return;
     stopDrag();
     prompt=type;const name=type==="challenge"||type==="shared";
+    el("chSetup").hidden=type!=="computer";
     el("ckNameLabel").hidden=!name;el("ckName").required=name;el("ckName").value=type==="shared"?"Player 2":"";
     el("ckNameCaption").textContent=type==="shared"?"Second player's name":"Opponent's player name";
     el("ckError").textContent="";el("ckPast").replaceChildren();
-    el("ckDialogTitle").textContent={challenge:"Challenge a friend",shared:"Play on one device",quit:"Resign this game?",history:"Checkers game history"}[type];
+    el("ckDialogTitle").textContent={computer:"Play against computer",challenge:"Challenge a friend",shared:"Play on one device",quit:"Resign this game?",history:title+" game history"}[type];
     el("ckPrompt").textContent=type==="quit"?(match.mode==="shared"?match.game.players[match.game.current].name+" will resign.":"Your opponent will win this game."):"";
     el("ckClose").textContent=type==="history"?"Done":"Cancel";el("ckSubmit").hidden=type==="history";
-    el("ckSubmit").textContent={challenge:"Send challenge",shared:"Start game",quit:"Resign game"}[type]||"";
+    el("ckSubmit").textContent={computer:"Start game",challenge:"Send challenge",shared:"Start game",quit:"Resign game"}[type]||"";
     dialog.showModal();if(name)el("ckName").focus();
     if(type==="history")action(async n=>{
       const rows=locals().filter(m=>!m.game.started&&!m.table.resultPending).map(m=>[m.table,m.mode]);
@@ -411,25 +463,35 @@ globalThis.CheckersUI=(()=>{
     if(type==="challenge"){
       await cfg.request("",{opponents:[name]});if(!current(n))return;
       dialog.close();await loadList();if(current(n))status("Challenge sent to "+name+".");
-    }else if(type==="shared"){if(!name)throw Error("Enter the second player's name.");showBoard(localStart("shared",name));}
+    }else if(type==="computer"){const val=el("chSeat").value,seat=val==="either"?Number(Math.random()<.5):Number(val);
+      showBoard(localStart("cpu",cpuName(),seat,Number(el("chLevel").value)));}
+    else if(type==="shared"){if(!name)throw Error("Enter the second player's name.");showBoard(localStart("shared",name));}
     else if(type==="quit"){
       const m=match;let result;
       if(online(m))result=wrapped(await cfg.request("/"+m.table.id+"/quit",{}));
-      else {result=readLocal(m.table.id);if(result.game.started){R.quit(result.game,m.mode==="shared"?result.game.current:0);saveLocal(result);}}
-      if(current(n)){dialog.close();showBoard(result);}
+      else {result=readLocal(m.table.id);if(result.game.started){R.quit(result.game,m.mode==="shared"?result.game.current:m.table.seat);saveLocal(result);}}
+      if(current(n)){dialog.close();receive(result);}
     }
   });};
   el("ckClose").onclick=()=>dialog.close();
   el("ckShelf").onclick=()=>cfg.back();el("ckQr").onclick=()=>cfg.invite();
   el("ckChallenge").onclick=()=>ask("challenge");el("ckShared").onclick=()=>ask("shared");el("ckQuit").onclick=()=>ask("quit");
   el("ckHistory").onclick=()=>ask("history");
-  el("ckComputer").onclick=()=>action(()=>showBoard(locals().find(m=>m.mode==="cpu"&&m.game.started)||localStart("cpu",cfg.name==="Computer"?"Computer (CPU)":"Computer")));
+  const cpuName=()=>cfg.name==="Computer"?"Computer (CPU)":"Computer";
+  el("ckComputer").onclick=()=>{
+    if(busy||!cfg)return;
+    const active=locals().find(m=>m.mode==="cpu"&&m.game.started);
+    if(isChess&&!active){ask("computer");return;}
+    action(()=>showBoard(active||localStart("cpu",cpuName())));
+  };
+  el("chFlip").onclick=()=>{if(!isChess||!match||promotion||busy)return;stopDrag();stopMotion();flipped=!flipped;paintBoard();};
+  el("chDraw").onclick=()=>{if(isChess&&!motion&&myTurn()&&match.game.claimable)commitMove({type:"claim"});};
   el("ckBack").onclick=()=>action(async n=>{await seen(match);if(current(n)){remote=[];pending=[];showHub();}});
   el("ckCancelMove").onclick=()=>{if(!busy&&!motion){pick=[];paintBoard();}};
   el("ckRematch").onclick=()=>action(async n=>{
     const m=match,other=opponent(m.table);await seen(m);if(!current(n))return;
     if(online(m)){await cfg.request("",{opponents:[other]});if(!current(n))return;remote=[];pending=[];showHub();status("Rematch challenge sent.");}
-    else showBoard(localStart(m.mode,other));
+    else showBoard(localStart(m.mode,other,isChess?1-m.table.seat:0,m.level));
   });
   return {open,hide,shelfCount};
 })();

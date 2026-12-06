@@ -1,0 +1,30 @@
+.ch-definitions { position:absolute; width:0; height:0; overflow:hidden; pointer-events:none; }
+.ch-shelf-tile { position:relative; padding-right:88px; border-color:#a0babb; background:#e6eff0; }
+.ch-shelf-knight { position:absolute; right:15px; top:50%; transform:translateY(-50%); width:51px; height:51px; }
+.ch-shelf-knight,.ch-piece svg { fill:var(--stone,#284146); stroke:var(--edge,#152b31); stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; }
+.ch-detail { fill:none; stroke:var(--linework,#b4cdcc); stroke-width:1.65; }
+.ch-head-actions { display:flex; align-items:center; gap:8px; }
+.ch-flip { width:44px; height:44px; padding:0; display:grid; place-items:center; }
+.chess-table .ck-board { background:#e3eae2; border-color:#274649; }
+.chess-table .ck-square { background:#628687; }
+.chess-table .ck-square.ch-light { background:#e3eae2; }
+.chess-table .ck-square.last { box-shadow:inset 0 0 0 3px #ad923c; }
+.chess-table .ck-square.in-check { background:#d78f81; box-shadow:inset 0 0 0 3px #9b3834; }
+.chess-table .ck-square.picked,.chess-table .ck-drop-hot { outline:3px solid #e2b646; outline-offset:-3px; }
+.chess-table .ck-square:is(.destination,.ck-drop-option)::after { position:absolute; width:23%; background:#294b50; border:2px solid #f6f2d6; box-shadow:none; }
+.chess-table .ck-square:is(.destination,.ck-drop-option):has(.ck-piece)::after { width:auto; inset:3%; border:3px solid #ffe1a0; outline:1px solid #364d4d; background:none; border-radius:3px; }
+.ck-piece.ch-piece { width:86%; aspect-ratio:1; background:none; border:0; box-shadow:none; border-radius:0; --stone:#fff9e9; --edge:#37484b; --linework:#8a8376; }
+.ck-piece.ch-piece.ch-black { --stone:#2d3b44; --edge:#16242c; --linework:#b6c9ca; }
+.ck-piece.ch-piece::before { display:none; }
+.ch-piece svg { width:100%; height:100%; filter:drop-shadow(0 1px 1px #1f333d38); }
+.ch-rank,.ch-file { position:absolute; pointer-events:none; font:700 9px/1 system-ui,sans-serif; color:#203d41; }
+.ch-rank { left:2px; top:2px; }.ch-file { right:2px; bottom:2px; }
+.chess-table .ck-square:not(.ch-light) :is(.ch-rank,.ch-file) { color:#fffbea; }
+.chess-table .ck-color { background:#fffae9; border-color:#737872; }
+.chess-table .ck-color.ivory { background:#2d3b44; border-color:#17232b; }
+.chess-table #ckMoves { list-style:none; padding-left:0; }
+#chSetup:not([hidden]) { display:grid; gap:12px; }
+.ch-promotion-choices { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+.ch-promotion-choices button { display:grid; justify-items:center; padding:4px 1px; font-size:.84rem; }
+.ch-promotion-choices .ch-piece { width:min(100%,48px); }
+.ch-head-actions [hidden],#chSetup[hidden],#chDraw[hidden] { display:none; }
