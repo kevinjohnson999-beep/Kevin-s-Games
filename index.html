@@ -13,6 +13,7 @@
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./checkers.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -73,7 +74,11 @@
           <strong>Dominoes</strong>
           <span>Open games and new matches</span>
         </button>
-        <button id="shelfComputerBtn" class="primary-btn">Play against computer</button>
+        <button id="chooseCheckersBtn" class="game-tile ck-shelf-tile">
+          <strong>Checkers</strong><span id="ckShelfNote">Two players</span>
+          <i class="ck-mini-board" aria-hidden="true"></i>
+        </button>
+        <button id="shelfComputerBtn" class="primary-btn">Play Dominoes against computer</button>
         <button id="signOutBtn" class="secondary-btn">Sign out</button>
       </div>
     </section>
@@ -97,6 +102,47 @@
       </div>
     </section>
 
+    <section id="ckHub" class="entry-screen hidden" aria-label="Checkers open games">
+      <div class="entry-card hub-card">
+        <header class="entry-heading">
+          <div><span>Checkers</span><h2>Open games</h2></div>
+          <button id="ckQr" type="button" class="secondary-btn invite-qr-btn" aria-haspopup="dialog" aria-controls="qrOverlay" title="Invite a friend to Kevin's Games">
+            <svg width="20" height="20" aria-hidden="true"><use href="#qr-symbol"/></svg>Invite QR
+          </button>
+        </header>
+        <div id="ckGames" class="open-games-list"></div>
+        <p id="ckHubStatus" class="hub-status" role="status"></p>
+        <button id="ckComputer" class="primary-btn" type="button">Play against computer</button>
+        <button id="ckChallenge" class="secondary-btn" type="button" aria-haspopup="dialog">Challenge a friend</button>
+        <button id="ckShared" class="secondary-btn" type="button" aria-haspopup="dialog">Play on one device</button>
+        <button id="ckHistory" class="secondary-btn" type="button" aria-haspopup="dialog">Game history</button>
+        <button id="ckShelf" class="secondary-btn" type="button">Back to games</button>
+      </div>
+    </section>
+    <main id="ckTable" class="ck-table hidden" aria-label="Checkers table">
+      <div class="ck-layout">
+        <header class="ck-game-head"><div><span>Kevin's Games</span><h1>Checkers</h1></div>
+          <button id="ckBack" type="button" class="secondary-btn">Open games</button></header>
+        <div id="ckPlayers" class="ck-players"></div>
+        <div id="ckBoard" class="ck-board" role="group" aria-label="Checkers board"></div>
+        <section class="ck-controls" aria-label="Match details">
+          <h2 id="ckTurn" aria-live="polite"></h2><p id="ckDue" hidden></p><p id="ckMessage" role="status"></p>
+          <button id="ckCancelMove" type="button" class="secondary-btn" hidden>Clear selection</button>
+          <button id="ckRematch" type="button" class="primary-btn" hidden>Rematch</button>
+          <details id="ckLog"><summary>Move history</summary><ol id="ckMoves" reversed></ol></details>
+          <button id="ckQuit" type="button" class="text-command quit-link" aria-haspopup="dialog">Resign game</button>
+        </section>
+      </div>
+    </main>
+    <dialog id="ckDialog" class="table-dialog" aria-labelledby="ckDialogTitle">
+      <form id="ckForm" class="table-dialog-body"><h2 id="ckDialogTitle"></h2>
+        <label id="ckNameLabel"><span id="ckNameCaption">Opponent's player name</span><input id="ckName" type="text" maxlength="32" autocomplete="off"></label>
+        <p id="ckPrompt" class="hub-status"></p><div id="ckPast" class="history-games-list"></div>
+        <p id="ckError" role="status" class="form-error"></p>
+        <div class="dialog-actions"><button id="ckClose" type="button" class="secondary-btn">Cancel</button>
+          <button id="ckSubmit" type="submit" class="primary-btn">Send challenge</button></div>
+      </form>
+    </dialog>
     <div id="appShell" class="app-shell hidden">
       <aside class="sidebar" aria-label="Game setup and players">
         <div class="brand">
@@ -395,6 +441,8 @@
     <script src="./table-rules.js"></script>
     <script src="./club-config.js"></script>
     <script src="./club.js"></script>
+    <script src="./checkers-rules.js"></script>
+    <script src="./checkers.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

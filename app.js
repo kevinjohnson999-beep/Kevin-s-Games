@@ -390,6 +390,7 @@ function syncAuthMode() {
 }
 
 function showAuth() {
+  globalThis.CheckersUI?.hide();
   stopHubUpdates();
   historyRequest++;
   if (els.gameHistoryDialog.open) els.gameHistoryDialog.close();
@@ -438,6 +439,7 @@ function openPlatform() {
 }
 
 function showLobby() {
+  globalThis.CheckersUI?.hide();
   stopHubUpdates();
   state.gameChosen = false;
   els.authScreen.classList.add("hidden");
@@ -450,6 +452,7 @@ function showLobby() {
 }
 
 function chooseDominoes() {
+  globalThis.CheckersUI?.hide();
   state.gameChosen = true;
   els.gameLobby.classList.add("hidden");
   els.gameHub.classList.remove("hidden");
@@ -2859,6 +2862,14 @@ els.authPassword.addEventListener("keydown", (event) => {
 });
 els.chooseDominoesBtn.addEventListener("click", chooseDominoes);
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
+document.querySelector("#chooseCheckersBtn")?.addEventListener("click", () => {
+  if(!state.sessionPlayer || !globalThis.CheckersUI)return;
+  stopHubUpdates();
+  els.gameLobby.classList.add("hidden");
+  els.gameHub.classList.add("hidden");
+  els.appShell.classList.add("hidden");
+  CheckersUI.open({name:state.sessionPlayer.name,request:club?.user?club.checkers:null,back:showLobby,invite:showAppQRCode});
+});
 els.hubInviteQrBtn?.addEventListener("click", showAppQRCode);
 els.continueGameBtn.addEventListener("click", () => continueSavedGame());
 window.addEventListener?.("storage", (event) => {

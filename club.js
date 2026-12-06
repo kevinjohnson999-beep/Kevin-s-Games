@@ -158,6 +158,10 @@ const GamesClub = (() => {
         if(changed)dashboard();
         if(linked){const t=tables.find(t=>t.id===linked);linked=null;if(t){chooseDominoes();if(t.status==="playing")await open(t.id);}}
         if(els.hubStatus.dataset.connection){els.hubStatus.textContent="";delete els.hubStatus.dataset.connection;}
+        if(globalThis.CheckersUI && !els.gameLobby.classList.contains("hidden")){
+          const list=await api("checkers/tables/open");
+          if(n===lookup&&gen===epoch)CheckersUI.shelfCount(list.tables.filter(t=>t.reply==="pending"&&t.status==="pending").length);
+        }
       }
     }catch(e){if(n!==lookup||gen!==epoch)return;
       if(e.status===401){end();els.authMessage.textContent=e.message;return;}
@@ -278,6 +282,12 @@ const GamesClub = (() => {
     return true;
   }
   return {get enabled(){return !deviceMode;},get user(){return user;},get match(){return match;},init,signin,signout,paintAuth,
+    async checkers(path,body){
+      if(!user)throw Error("Sign in to play online.");
+      const gen=epoch;
+      try{return await api("checkers/tables"+path,body);}
+      catch(e){if(e.status===401&&gen===epoch){end();els.authMessage.textContent=e.message;}throw e;}
+    },
     dashboard,refresh,setup,create,computer,move,quit,leave,acknowledgeResult,
     history:()=>api("tables/history").then(r=>r.tables),openResult:open,
     reviewed(){return match?storage("localStorage","getItem",keyForReview(match.id)):null;},
