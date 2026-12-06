@@ -28,36 +28,45 @@ function rectsIntersect(a, b) {
     && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-function routeBoard(board, across, down, clockwise) {
+function routeBoard(board, across, down, clockwise, crossRun = 1, turnInward = false) {
   const opener = board.spinner;
   const center = boardRect(opener, "center", -1, 0, 0, opener.left !== opener.right, 0, 0);
   const tiles = [center];
   const ports = {};
-  let bends = 0;
+  let bends = 0, straightTiles = 0, longestTail = 0, hasReturnCorner = false;
   for (const side of tableSides) {
     const [ux, uy] = directions[side];
     const limit = (ux ? across : down) * (2 * boardUnit + boardGap);
-    let previous = center, dx = ux, dy = uy, sign = 1;
+    const initialBends = bends;
+    let previous = center, dx = ux, dy = uy, sign = 1, crossTiles = 0;
     board[side].forEach((tile, index) => {
       const double = tile.left === tile.right;
       // Doubles and their immediate connections stay crosswise on a straight run.
       if (index && !double && previous.first !== previous.second) {
         if (dx * ux + dy * uy === 0) {
-          sign *= -1;
-          dx = sign * ux;
-          dy = sign * uy;
-          bends++;
+          if (crossTiles >= crossRun && !(turnInward && sign < 0)) {
+            sign *= -1;
+            dx = sign * ux;
+            dy = sign * uy;
+            bends++;
+          }
         } else {
           const edge = socketAt(previous, dx, dy);
           const distance = edge.x * ux + edge.y * uy;
           const boundary = sign > 0 ? limit : boardUnit;
           if ((boundary - distance) * sign < 2 * boardUnit) {
-            dx = -uy * clockwise;
-            dy = ux * clockwise;
+            if (bends === initialBends) longestTail = Math.max(longestTail, board[side].length - index);
+            if (sign < 0) hasReturnCorner = true;
+            const turn = turnInward && sign < 0 ? -clockwise : clockwise;
+            dx = -uy * turn;
+            dy = ux * turn;
+            crossTiles = 0;
             bends++;
           }
         }
       }
+      if (bends === initialBends) straightTiles++;
+      if (dx * ux + dy * uy === 0) crossTiles++;
       const joint = socketAt(previous, dx, dy);
       const step = boardGap + (double ? boardUnit / 2 : boardUnit);
       previous = boardRect(tile, side, index, joint.x + dx * step, joint.y + dy * step,
@@ -73,7 +82,8 @@ function routeBoard(board, across, down, clockwise) {
   const y = Math.min(...tiles.map(t => t.y)) - 3;
   const width = Math.max(...tiles.map(t => t.x + t.width)) + 3 - x;
   const height = Math.max(...tiles.map(t => t.y + t.height)) + 3 - y;
-  return { tiles, ports, x, y, width, height, bends, route: { across, down, clockwise } };
+  return { tiles, ports, x, y, width, height, bends, straightTiles, longestTail, hasReturnCorner,
+    route: { across, down, clockwise, crossRun, turnInward } };
 }
 
 function fitBoard(scene, w, h) {
@@ -186,28 +196,61 @@ function dropSideAt(board, scene, sides, x, y, width, height, { lift = 0, previo
 
 function layoutBoard(board, w = 1600, h = 1000, previousRoute = null) {
   const straight = routeBoard(board, Infinity, Infinity, 1);
-  let best = null;
-  function consider(scene) {
+  // Above this short-edge size, spend spare room on straighter runs, not bigger tiles.
+  const readable = 20;
+  let best = null, bestSize = -1, bestIsStable = false;
+  function consider(scene, stable = false) {
+    const minScale = bestSize / boardUnit;
+    if (scene.width * minScale > w - 4 || scene.height * minScale > h - 4) return;
+    if (bestSize === readable && scene.bends > best.bends) return;
     Object.assign(scene, fitBoard(scene, w, h));
-    if (best && (scene.scale < best.scale || (scene.scale === best.scale && scene.bends >= best.bends))) return;
+    const size = Math.min(readable, Math.floor(scene.scale * boardUnit));
+    if (size < bestSize) return;
+    if (size === bestSize) {
+      if (scene.bends > best.bends) return;
+      if (scene.bends === best.bends && !stable && (bestIsStable || scene.straightTiles < best.straightTiles
+        || (scene.straightTiles === best.straightTiles && scene.scale <= best.scale))) return;
+    }
     if (scene.bends && scene.tiles.some((t, i) => scene.tiles.slice(0, i).some(p => rectsIntersect(t, p)))) return;
     scene.ends = projectEnds(scene, w, h);
-    if (scene.ends) return best = scene;
+    if (!scene.ends) return;
+    best = scene;
+    bestSize = size;
+    bestIsStable = stable;
   }
   consider(straight);
-  if (best?.scale === 1) return best;
-  const stable = previousRoute && consider(routeBoard(board, previousRoute.across, previousRoute.down, previousRoute.clockwise));
-  if (stable?.scale === 1) return stable;
-  const runs = (count) => [Infinity, 14, 11, 9, 7, 6, 5, 4, 3, 2]
-    .filter(n => n === Infinity || n <= count);
-  for (const across of runs(Math.max(board.left.length, board.right.length))) {
-    for (const down of runs(Math.max(board.top.length, board.bottom.length))) {
+  if (bestSize === readable) return best;
+  if (previousRoute) {
+    const { across, down, clockwise, crossRun, turnInward } = previousRoute;
+    consider(routeBoard(board, across, down, clockwise, crossRun, turnInward), true);
+    if (bestIsStable && bestSize === readable && best.bends === 1) return best;
+  }
+  const runs = count => [Infinity, ...Array.from({ length: Math.max(0, count - 1) }, (_, i) => count - i)];
+  const horizontal = runs(Math.max(board.left.length, board.right.length));
+  const vertical = runs(Math.max(board.top.length, board.bottom.length));
+  const corners = [];
+  for (const across of horizontal) {
+    for (const down of vertical) {
       if (across === Infinity && down === Infinity) continue;
-      for (const clockwise of [1, -1]) consider(routeBoard(board, across, down, clockwise));
+      for (const clockwise of [1, -1]) {
+        const corner = routeBoard(board, across, down, clockwise, Infinity);
+        if (!corner.bends) continue;
+        consider(corner);
+        corners.push({ across, down, clockwise, bends: corner.bends, tail: corner.longestTail });
+      }
     }
   }
-  // Avoid rearranging already-played tiles for a marginal gain in size.
-  if (stable && stable.scale >= best.scale * 0.94) return stable;
+  // A return run can only add bends to its simple corner. Try it only if it can still win.
+  for (const { across, down, clockwise, bends, tail } of corners) {
+    if (bestSize === readable && bends >= best.bends) continue;
+    for (let crossRun = tail - 1; crossRun >= 1; crossRun--) {
+      const folded = routeBoard(board, across, down, clockwise, crossRun);
+      consider(folded);
+      if (folded.hasReturnCorner && !(bestSize === readable && best.bends < bends + 2)) {
+        consider(routeBoard(board, across, down, clockwise, crossRun, true));
+      }
+    }
+  }
   if (best) return best;
   // Reserve the four borders as tap lanes if the board is too cramped for buttons beside the tiles.
   const pad = endTargetSize + 4, half = endTargetSize / 2;
