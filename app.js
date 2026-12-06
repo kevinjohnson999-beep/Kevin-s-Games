@@ -105,6 +105,14 @@ const els = {
   roomPanel: document.querySelector("#roomPanel"),
   scoresPanel: document.querySelector("#scoresPanel"),
   tableLeaveBtn: document.querySelector("#tableLeaveBtn"),
+  tableQuitBtn: document.querySelector("#tableQuitBtn"),
+  resultQuitBtn: document.querySelector("#resultQuitBtn"),
+  handoffQuitBtn: document.querySelector("#handoffQuitBtn"),
+  quitDialog: document.querySelector("#quitDialog"),
+  quitDescription: document.querySelector("#quitDescription"),
+  quitError: document.querySelector("#quitError"),
+  keepPlayingBtn: document.querySelector("#keepPlayingBtn"),
+  confirmQuitBtn: document.querySelector("#confirmQuitBtn"),
   backToShelfBtn: document.querySelector("#backToShelfBtn"),
   signOutBtn: document.querySelector("#signOutBtn"),
   appShell: document.querySelector("#appShell"),
@@ -473,6 +481,7 @@ function openGamesForPlayer() {
 
 function renderGameHub() {
   if (club?.user) return club.dashboard();
+  document.querySelector("#recentQuit").hidden = true;
   const games = openGamesForPlayer();
   const focused = document.activeElement?.dataset?.gameKey;
   els.selectedGameName.textContent = "Dominoes";
@@ -532,10 +541,11 @@ function openGameList() {
     await Promise.all(openGamesForPlayer().filter(g => g.saved.onlineRoomCode).map(async ({ key, saved }) => {
       try {
         const record = await readRoom(saved.onlineRoomCode);
-        if (visit !== hubVisit || !record?.game || record.version <= (saved.roomVersion || 0)) return;
+        if (visit !== hubVisit || !record?.game || (!record.closedBy && record.version <= (saved.roomVersion || 0))) return;
         const latest = readSavedGame(key);
         if (!latest || latest.savedAt !== saved.savedAt) return;
-        if (record.game.started) {
+        if (record.closedBy) localStorage.removeItem(key);
+        else if (record.game.started) {
           localStorage.setItem(key, JSON.stringify({ ...saved, ...record.game, savedAt: record.version, roomVersion: record.version }));
         } else if (record.game.rematchAvailable) localStorage.removeItem(key);
         changed = true;
@@ -558,10 +568,10 @@ async function resumeRoom({ key, saved }) {
   try {
     const record = await readRoom(saved.onlineRoomCode);
     if (visit !== hubVisit) return;
-    if (!record?.game?.started) {
-      if (record?.game?.rematchAvailable) localStorage.removeItem(key);
+    if (record?.closedBy || !record?.game?.started) {
+      if (record?.closedBy || record?.game?.rematchAvailable) localStorage.removeItem(key);
       renderGameHub();
-      els.hubStatus.textContent = "This table is no longer in play.";
+      els.hubStatus.textContent = record?.closedBy ? record.closedBy + " quit the game." : "This table is no longer in play.";
       return;
     }
     stopHubUpdates();
@@ -896,7 +906,8 @@ async function pushRoomState(force = false) {
   try {
     state.online.syncing = true;
     const response = await fetch(roomEndpoint(), {
-      method: "PUT",
+      // Keep the room's close marker even if another phone submits an older move.
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
@@ -922,6 +933,7 @@ async function pullRoomState(force = false) {
       if (force) setOnlineStatus("Room not found.");
       return false;
     }
+    if (payload.closedBy) { handleRoomQuit(payload.closedBy); return true; }
     const live = !force && !state.online.joining && state.online.lastVersion > 0;
     if (state.online.joining && payload.game.started && state.sessionPlayer) {
       const name = state.sessionPlayer.name, players = payload.game.players || [];
@@ -964,6 +976,32 @@ function startOnlinePolling() {
   state.online.pollTimer = null;
   if (!onlineReady() || !state.online.roomCode) return;
   state.online.pollTimer = window.setInterval(() => pullRoomState(), 2500);
+}
+
+function handleRoomQuit(name) {
+  clearSavedGame();
+  returnAfterQuit(name === state.sessionPlayer?.name ? "You quit the game." : name + " quit the game. The table is closed.");
+}
+
+async function quitLegacyRoom(code) {
+  if (!onlineReady()) throw Error("Reconnect to quit this online game.");
+  const name = state.sessionPlayer?.name, url = roomEndpoint(code);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const options = {cache:"no-store",signal:globalThis.AbortSignal?.timeout?.(12000)};
+    const response = await fetch(url,{...options,headers:{"X-Firebase-ETag":"true"}});
+    if (!response.ok) throw Error("Couldn't reach the table. Reconnect and try again.");
+    const record = await response.json(), tag = response.headers.get("etag");
+    if (record?.closedBy) return record.closedBy;
+    if (!tag || !record?.game?.started || !record.game.players.some(p=>p.name===name)) throw Error("This game is no longer in play.");
+    record.closedBy = name;
+    Object.assign(record.game,{started:false,roundPending:false,roundResult:null,rematchAvailable:false});
+    record.version = Math.max(Date.now(), Number(record.version || 0) + 1);
+    record.updatedAt = new Date().toISOString();
+    const closed = await fetch(url,{...options,method:"PUT",headers:{"Content-Type":"application/json","if-match":tag},body:JSON.stringify(record)});
+    if (closed.ok) return name;
+    if (closed.status!==412) break;
+  }
+  throw Error("Couldn't confirm the quit. Check your connection and try again.");
 }
 
 function computerSaveKey() {
@@ -1284,7 +1322,53 @@ function resetToSetup() {
   openGameList();
 }
 
+function requestQuitGame() {
+  if (!state.started || els.quitDialog.open) return;
+  const players = state.players.length === 2 ? "both players" : `all ${state.players.length} players`;
+  els.quitDescription.textContent = (state.computerGame || club?.match?.cpu
+    ? "This ends your game against the computer." : `This ends the game for ${players}.`)
+    + " It can't be resumed. No extra points are awarded.";
+  els.quitError.hidden = true;
+  els.keepPlayingBtn.disabled = els.confirmQuitBtn.disabled = false;
+  els.quitDialog.showModal();
+}
+
+function returnAfterQuit(message) {
+  // Do not save the abandoned game or deal a pending round on the way out.
+  state.started = state.roundPending = false;
+  resetToSetup();
+  els.hubStatus.textContent = message;
+  els.computerGameBtn.focus({preventScroll:true});
+}
+
+async function confirmQuitGame() {
+  if (!state.started || !els.quitDialog.open || els.confirmQuitBtn.disabled) return;
+  els.keepPlayingBtn.disabled = els.confirmQuitBtn.disabled = true;
+  els.quitError.hidden = true;
+  try {
+    if (club?.match) { await club.quit(); return; }
+    const code = state.online.roomCode;
+    if (code) {
+      const name = await quitLegacyRoom(code);
+      if (state.online.roomCode === code && state.started) handleRoomQuit(name);
+      return;
+    }
+    // Removing only this save also leaves other players' computer games untouched.
+    try { localStorage.removeItem(currentSaveKey()); }
+    catch { throw Error("Couldn't remove the saved game on this device. Try again."); }
+    returnAfterQuit("You quit the game.");
+  } catch (error) {
+    if (els.quitDialog.open) {
+      els.quitError.textContent = error.message;
+      els.quitError.hidden = false;
+    }
+  } finally {
+    els.keepPlayingBtn.disabled = els.confirmQuitBtn.disabled = false;
+  }
+}
+
 function clearTable() {
+  if (els.quitDialog.open) els.quitDialog.close();
   if (club?.match) { club.leave(); state.online.roomCode = ""; }
   state.lastPlay = null;
   closeTableDetails();
@@ -1444,7 +1528,7 @@ function waitingOnline() {
 
 function takeComputerTurn() {
   computerTimer = null;
-  if (!isComputerTurn()) return;
+  if (!isComputerTurn() || els.quitDialog.open) return;
   const computer = currentPlayer();
   const sides = state.board.spinner ? playableSides() : ["right"];
   let best = null;
@@ -2150,6 +2234,10 @@ function closeResultDialog() {
 }
 
 function renderRematch() {
+  if (els.quitDialog.open) {
+    if (state.started) return;
+    els.quitDialog.close();
+  }
   const final = state.rematchAvailable;
   const round = final ? state.round : state.round - 1;
   const result = state.roundResult?.round === round ? state.roundResult : null;
@@ -2196,6 +2284,7 @@ function renderRematch() {
   }
   displayedResultId = result?.id ?? null;
   els.newSetupBtn.textContent = final ? "New setup" : "Save and leave";
+  els.resultQuitBtn.hidden = final;
   els.nextRoundBtn.textContent = state.online.roomCode ? "Continue" : "Deal next round";
   els.nextRoundBtn.classList.toggle("hidden", final);
   els.rematchBtn.classList.toggle("hidden", !final);
@@ -2447,6 +2536,10 @@ els.showAppQrBtn.addEventListener("click", showAppQRCode);
 els.continueGameBtn.addEventListener("click", () => continueSavedGame());
 window.addEventListener?.("storage", (event) => {
   if (event.key === accountStorageKey || event.key === null) checkDeviceLogin();
+  if (state.started && !club?.user && event.key === currentSaveKey() && event.oldValue && event.newValue === null) {
+    returnAfterQuit("This game ended in another tab.");
+    return;
+  }
   if (state.sessionPlayer && !els.gameHub.classList.contains("hidden")) renderGameHub();
 });
 window.addEventListener?.("pageshow", checkDeviceLogin);
@@ -2460,6 +2553,15 @@ els.turnHistory.addEventListener("toggle", renderTurnHistory);
 els.historyRound.addEventListener("change", renderTurnHistory);
 els.tableDialog.addEventListener("close", restoreRoomPanel);
 els.tableLeaveBtn.addEventListener("click", resetToSetup);
+for (const button of [els.tableQuitBtn, els.resultQuitBtn, els.handoffQuitBtn]) button.addEventListener("click", requestQuitGame);
+els.keepPlayingBtn.addEventListener("click", () => els.quitDialog.close());
+els.confirmQuitBtn.addEventListener("click", confirmQuitGame);
+els.quitDialog.addEventListener("cancel", event => { if (els.confirmQuitBtn.disabled) event.preventDefault(); });
+els.quitDialog.addEventListener("close", () => {
+  if (!state.started || els.quitDialog.open) return;
+  renderRematch();
+  if (isComputerTurn() && computerTimer === null) computerTimer = window.setTimeout(takeComputerTurn, 650);
+});
 els.backToShelfBtn.addEventListener("click", showLobby);
 els.signOutBtn.addEventListener("click", signOut);
 els.newGameBtn.addEventListener("click", startPlatformGame);

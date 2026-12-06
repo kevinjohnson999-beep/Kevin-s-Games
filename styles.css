@@ -1170,6 +1170,12 @@ input[type="email"] {
 .table-dialog-head p { margin: 2px 0 0; color: var(--muted); }
 .table-dialog-body { display: grid; gap: 12px; padding: 14px 16px 16px; }
 .table-dialog-body h3 { margin: 0; font-size: 1rem; }
+.quit-prompt h2, .quit-prompt p { margin: 0; }
+.quit-prompt h2 { font-size: 1.25rem; }
+.quit-prompt p { line-height: 1.45; }
+button.quit-link { color: #8d352d; }
+.quit-confirm { background: #92392f; color: #fff; font-weight: 700; }
+.quit-confirm:disabled { opacity: .65; }
 .table-roster .player-row { grid-template-columns: 34px minmax(0, 1fr) auto; padding: 5px; }
 .table-roster .player-details { overflow-wrap: anywhere; }
 .table-facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }

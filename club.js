@@ -10,6 +10,7 @@ const GamesClub = (() => {
   } catch {}
   const storageKey="kevins-games-session:"+base;
   let deviceMode=!base, credentials=null, user=null, match=null, tables=[],timer=null,epoch=0,acting=false,resetToken="",tableVersion=0;
+  let recentQuit=null;
   const params=new URL(location.href).searchParams;
   let linked=params.get("table");
   const keyForReview=id=>"kevins-games-review:"+base+":"+user?.name+":"+id;
@@ -40,7 +41,7 @@ const GamesClub = (() => {
     enterGameShelf(u); configureOnlineControls(); refresh();
   }
   function end(clearStored=true) {
-    epoch++; clearTimeout(timer); tables=[]; user=null;
+    epoch++; clearTimeout(timer); tables=[]; recentQuit=null; user=null;
     if(match){leave();state.online.roomCode="";}
     if(clearStored)forget();else credentials=null;
     document.body.classList.remove("club-account"); el("shelfInvites").hidden=true;
@@ -148,7 +149,8 @@ const GamesClub = (() => {
       if(n!==lookup||gen!==epoch||id!==match?.id)return;
       if(id) {if(result.table.version>tableVersion && !acting)apply(result,true);}
       else {
-        const changed=JSON.stringify(tables)!==JSON.stringify(result.tables);tables=result.tables;
+        const changed=JSON.stringify(tables)!==JSON.stringify(result.tables)||recentQuit?.id!==result.recentQuit?.id;
+        tables=result.tables;recentQuit=result.recentQuit||null;
         if(changed)dashboard();
         if(linked){const t=tables.find(t=>t.id===linked);linked=null;if(t){chooseDominoes();if(t.status==="playing"||t.status==="finished")await open(t.id);}}
         if(els.hubStatus.dataset.connection){els.hubStatus.textContent="";delete els.hubStatus.dataset.connection;}
@@ -163,6 +165,8 @@ const GamesClub = (() => {
   }
   function dashboard() {
     if(!user)return;
+    const notice=el("recentQuit"),message=recentQuit?recentQuit.name+" quit the game. The table is closed.":"";
+    notice.textContent=message;notice.hidden=!message||els.hubStatus.textContent===message;
     const list=els.openGamesList, invites=tables.filter(t=>t.reply==="pending"&&t.status==="pending");
     el("shelfInvites").hidden=!invites.length;el("shelfInvites").textContent="Challenges ("+invites.length+")";
     const focus=list.contains(document.activeElement)?document.activeElement.dataset.focus:null;
@@ -226,6 +230,14 @@ const GamesClub = (() => {
     }catch(e){if(gen===epoch){els.lobbyNotice.textContent=e.message;els.hubStatus.textContent=e.message;}}
   }
   function apply(r,live=false,origin=null) {
+    if(r.table.status==="quit"){
+      tables=tables.filter(t=>t.id!==r.table.id);
+      const mine=r.table.reply==="quit",name=r.game.quitBy;
+      if(!mine)recentQuit={id:r.table.id,name};
+      returnAfterQuit(mine?"You quit the game.":name+" quit the game. The table is closed.");
+      dashboard();
+      return;
+    }
     if(!live){stopHubUpdates();stopTableTimers();setComputerMode(false);closeResultDialog();reviewedResultId=null;epoch++;}
     match=r.table;tableVersion=match.version;state.online.roomCode=match.id;
     const g=r.game;
@@ -247,9 +259,20 @@ const GamesClub = (() => {
     }catch(e){if(gen===epoch)els.statusTitle.textContent=e.message;}
     finally{if(gen===epoch){acting=false;refresh();}}
   }
+  async function quit() {
+    if(!match||match.status!=="playing")throw Error("This game is no longer in play.");
+    if(acting)throw Error("Your last move is still being saved. Try again in a moment.");
+    const gen=epoch,id=match.id;acting=true;
+    try {
+      const result=await api("tables/"+id+"/quit",{});
+      if(gen===epoch && match?.id===id)apply(result,true);
+    } finally {
+      if(gen===epoch){acting=false;refresh();}
+    }
+  }
   function leave() {epoch++;lookup++;match=null;tableVersion=0;acting=false;clearTimeout(timer);if(user)timeLater();}
   return {get enabled(){return !deviceMode;},get user(){return user;},get match(){return match;},init,signin,signout,paintAuth,
-    dashboard,refresh,setup,create,computer,move,leave,
+    dashboard,refresh,setup,create,computer,move,quit,leave,
     reviewed(){return match?storage("localStorage","getItem",keyForReview(match.id)):null;},
     review(id){if(match)storage("localStorage","setItem",keyForReview(match.id),id);}};
 })();

@@ -85,6 +85,7 @@
         </div>
         <div id="openGamesList" class="open-games-list"></div>
         <p id="hubStatus" class="hub-status" role="status"></p>
+        <p id="recentQuit" class="hub-status" hidden></p>
         <button id="continueGameBtn" class="secondary-btn">Continue selected game</button>
         <button id="computerGameBtn" class="primary-btn">Play against computer</button>
         <button id="startNewGameBtn" class="secondary-btn">Start game with friends</button>
@@ -267,7 +268,22 @@
           </details>
         </div>
         <div id="tableRoomSlot"></div>
-        <button id="tableLeaveBtn" type="button" class="secondary-btn">Save and leave</button>
+        <div class="dialog-actions">
+          <button id="tableLeaveBtn" type="button" class="secondary-btn">Save and leave</button>
+          <button id="tableQuitBtn" type="button" class="secondary-btn quit-link" aria-haspopup="dialog">Quit game</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="quitDialog" class="table-dialog" aria-labelledby="quitTitle" aria-describedby="quitDescription">
+      <div class="table-dialog-body quit-prompt">
+        <h2 id="quitTitle">Quit this game?</h2>
+        <p id="quitDescription"></p>
+        <p id="quitError" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button id="keepPlayingBtn" type="button" class="secondary-btn" autofocus>Keep playing</button>
+          <button id="confirmQuitBtn" type="button" class="primary-btn quit-confirm">Quit game</button>
+        </div>
       </div>
     </dialog>
 
@@ -281,6 +297,7 @@
         </label>
         <div id="handoffError" class="form-error" role="status" aria-live="polite"></div>
         <button id="revealBtn" class="primary-btn">Reveal hand</button>
+        <button id="handoffQuitBtn" class="text-command quit-link" type="button" aria-haspopup="dialog">Quit game</button>
       </div>
     </div>
 
@@ -311,6 +328,7 @@
           <div id="resultHands"></div>
         </div>
         <div id="resultHistorySlot"></div>
+        <button id="resultQuitBtn" class="text-command quit-link" type="button" aria-haspopup="dialog" hidden>Quit game</button>
       </div>
       <div class="dialog-actions result-actions">
         <button id="newSetupBtn" class="secondary-btn">New setup</button>
