@@ -178,6 +178,22 @@ const TableRules = (() => {
     return [board.spinner, ...tableSides.flatMap(side => board[side])].some(matches) ? move : null;
   }
 
+  const turnLimitMs = 72 * 60 * 60 * 1000;
+  function nextDeadline(game, now, human = true) {
+    return game?.started && !game.roundPending && human ? now + turnLimitMs : null;
+  }
+  function overdue(deadline, now) {
+    return Number.isSafeInteger(deadline) && deadline > 0 && now > deadline;
+  }
+  function forfeitOverdueTurn(game, deadline, now) {
+    if (!game?.started || game.roundPending || !overdue(deadline, now)) return false;
+    const loser = game.current, winners = game.players.map((_, i) => i).filter(i => i !== loser);
+    game.turnForfeit = {loser, winners, at:deadline};
+    Object.assign(game,{started:false, roundResult:null, roundPending:false, rematchAvailable:true});
+    recordTurn(game,"timeout",loser);
+    return true;
+  }
+
   // Record accepted actions, never the drawn tile or anyone's unplayed hand.
   function recordTurn(game, type, seat = game.current) {
     const entry = {round:game.round, seat, type};
@@ -212,11 +228,11 @@ const TableRules = (() => {
           if (e.points && Array.isArray(e.ends) && e.ends.length <= 8 && e.ends.every(pip) &&
               e.ends.reduce((sum, n) => sum + n, 0) === e.points) entry.ends = e.ends.slice();
         }
-      } else if (type !== "pass" && type !== "draw") continue;
+      } else if (type !== "pass" && type !== "draw" && type !== "timeout") continue;
       history.push(entry);
     }
     return history;
   }
-  return { makeEmptyBoard, makeDeck, shuffle, chooseStarter, dealRound, sortTiles, tileValue, isDouble, centerOnDouble, openEnds, scoringFaces, boardScore, boardTotal, playableSides, canPlay, boardAfterPlay, roundToNearestFive, lastMove, validLastMove, recordTurn, readTurnHistory };
+  return { makeEmptyBoard, makeDeck, shuffle, chooseStarter, dealRound, sortTiles, tileValue, isDouble, centerOnDouble, openEnds, scoringFaces, boardScore, boardTotal, playableSides, canPlay, boardAfterPlay, roundToNearestFive, lastMove, validLastMove, recordTurn, readTurnHistory, turnLimitMs, nextDeadline, overdue, forfeitOverdueTurn };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = TableRules;

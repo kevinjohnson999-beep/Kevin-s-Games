@@ -27,6 +27,9 @@ const state = {
   computerGame: false,
   roundPending: false,
   roundResult: null,
+  turnDeadline: null,
+  turnForfeit: null,
+  tableId: null,
   lastPlay: null,
   turnHistory: [],
   blockedPasses: 0,
@@ -50,6 +53,8 @@ const state = {
 
 let computerTimer = null;
 let dealTimer = null;
+let deadlineTimer = null;
+let restartTimedRoom = false;
 let reviewedResultId = null;
 let displayedResultId = null;
 let showScoringEnds = false;
@@ -95,6 +100,8 @@ const els = {
   tableRoster: document.querySelector("#tableRoster"),
   tableStock: document.querySelector("#tableStock"),
   tableEnds: document.querySelector("#tableEnds"),
+  tableDeadlineRow: document.querySelector("#tableDeadlineRow"),
+  tableDeadline: document.querySelector("#tableDeadline"),
   tableRoomSlot: document.querySelector("#tableRoomSlot"),
   tableHistorySlot: document.querySelector("#tableHistorySlot"),
   resultHistorySlot: document.querySelector("#resultHistorySlot"),
@@ -173,6 +180,7 @@ const els = {
   rematchOverlay: document.querySelector("#rematchOverlay"),
   rematchTitle: document.querySelector("#rematchTitle"),
   resultRound: document.querySelector("#resultRound"),
+  timeoutReason: document.querySelector("#timeoutReason"),
   resultDetails: document.querySelector("#resultDetails"),
   resultPlayRow: document.querySelector("#resultPlayRow"),
   resultPlay: document.querySelector("#resultPlay"),
@@ -448,8 +456,58 @@ function showNewGameSetup(computerGame = false) {
 function openComputerMatch() {
   if (club?.user) return club.computer();
   const key = computerSaveKey();
-  if (readSavedGame(key)) continueSavedGame(key);
+  if (openGamesForPlayer().some(e=>e.key===key && e.saved.started!==false)) continueSavedGame(key);
   else showNewGameSetup(true);
+}
+
+function timeoutLabel(loser, seat, count) {
+  return seat===loser ? "Loss on time" : count===2 ? "Win on time" : "Shared win on time";
+}
+
+const deadlineFormat = new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+function formatDeadline(deadline) { return deadlineFormat.format(deadline); }
+
+function deviceTurnIsTimed(game,computer) {
+  return (!computer || game.current===0) && !game.players.some(p=>/^Open seat \d+$/.test(p.name));
+}
+
+function startTurnClock() {
+  if (club?.match) return;
+  state.turnDeadline = TableRules.nextDeadline(state,Date.now(),deviceTurnIsTimed(state,state.computerGame));
+}
+
+function setDeadlineWake(deadline, wake) {
+  if (deadlineTimer!==null) globalThis.clearTimeout(deadlineTimer);
+  deadlineTimer=null;
+  if (deadline && typeof globalThis.setTimeout==="function") {
+    deadlineTimer=globalThis.setTimeout(()=>{deadlineTimer=null;wake();},Math.max(0,deadline-Date.now()+1));
+  }
+}
+
+function settleDeviceSave(saved,key,now) {
+  if (saved.onlineRoomCode || saved.started===false || saved.roundPending || !Number.isInteger(saved.current) || !saved.players[saved.current] ||
+      !saved.players.every(p=>Array.isArray(p.hand)) ||
+      !deviceTurnIsTimed(saved,key===computerSaveKey() || saved.lastSettings?.computerGame)) return;
+  if (saved.turnDeadline!=null && !TableRules.overdue(saved.turnDeadline,now)) return;
+  saved.started=true;
+  if (saved.turnDeadline==null) saved.turnDeadline=now+TableRules.turnLimitMs;
+  else if (TableRules.forfeitOverdueTurn(saved,saved.turnDeadline,now)) saved.turnDeadline=null;
+  try { localStorage.setItem(key,JSON.stringify(saved)); } catch { /* The current view still reflects the clock. */ }
+}
+
+function checkDeviceTimeout() {
+  if (!state.started || club?.match || !TableRules.overdue(state.turnDeadline,Date.now())) return false;
+  if (state.online.roomCode) { pullRoomState(true); return true; }
+  const key=currentSaveKey(),latest=readSavedGame(key);
+  // A second tab may already have made a legal move or resolved this deadline.
+  if (latest && latest.roomCode===els.roomCode.textContent && (latest.turnForfeit || latest.turnDeadline!==state.turnDeadline)) {
+    continueSavedGame(key);return true;
+  }
+  if (!TableRules.forfeitOverdueTurn(state,state.turnDeadline,Date.now())) return false;
+  state.turnDeadline=null;state.needsHandoff=false;state.selectedId=null;
+  stopTableTimers();
+  render("Match ended on time.",false);
+  return true;
 }
 
 function openGamesForPlayer() {
@@ -465,13 +523,15 @@ function openGamesForPlayer() {
   const games = [];
   for (const key of keys) {
     const saved = readSavedGame(key);
-    if (!saved?.players?.length || saved.started === false) continue;
+    if (!saved?.players?.length) continue;
     const seat = saved.players.findIndex(p => p.name && accountKey(p.name) === viewer);
     if (seat < 0) continue;
+    settleDeviceSave(saved,key,Date.now());
+    if (saved.started === false && !saved.turnForfeit) continue;
     const current = saved.current ?? 0;
     const theirName = saved.players[current]?.name;
-    const mine = !saved.roundPending && seat === current;
-    const status = saved.roundPending ? "Next round" : mine ? "Your turn"
+    const mine = !saved.turnForfeit && !saved.roundPending && seat === current;
+    const status = saved.turnForfeit ? timeoutLabel(saved.turnForfeit.loser,seat,saved.players.length) : saved.roundPending ? "Next round" : mine ? "Your turn"
       : !theirName || /^Open seat \d+$/.test(theirName) ? "Waiting for a player" : `Waiting for ${theirName}`;
     games.push({ key, saved, seat, mine, status });
   }
@@ -483,6 +543,10 @@ function renderGameHub() {
   if (club?.user) return club.dashboard();
   document.querySelector("#recentQuit").hidden = true;
   const games = openGamesForPlayer();
+  if (!els.gameHub.classList.contains("hidden")) {
+    const next=games.map(e=>e.saved.onlineRoomCode?null:e.saved.turnDeadline).filter(Boolean);
+    setDeadlineWake(next.length?Math.min(...next):null,renderGameHub);
+  }
   const focused = document.activeElement?.dataset?.gameKey;
   els.selectedGameName.textContent = "Dominoes";
   els.openGamesList.innerHTML = "";
@@ -506,7 +570,7 @@ function renderGameHub() {
     const title = document.createElement("strong");
     title.textContent = opponents.join(", ") || "Dominoes table";
     const detail = document.createElement("span");
-    detail.textContent = `Round ${saved.round || 1} · ${saved.players.length} players`;
+    detail.textContent = `Round ${saved.round || 1} · ${saved.players.length} players`+(saved.turnDeadline?" · Due "+formatDeadline(saved.turnDeadline):"");
     const turn = document.createElement("small");
     turn.className = "turn-label";
     turn.textContent = status;
@@ -518,15 +582,35 @@ function renderGameHub() {
 }
 
 function stopHubUpdates() {
+  if (!state.started) setDeadlineWake(null);
   hubVisit++;
   if (hubTimer !== null) window.clearTimeout(hubTimer);
   hubTimer = null;
 }
 
 async function readRoom(code) {
-  const response = await fetch(roomEndpoint(code), { cache: "no-store" });
-  if (!response.ok) throw Error("Room unavailable");
-  return response.json();
+  return (await readClockRoom(code)).record;
+}
+
+async function readClockRoom(code) {
+  for (let attempt=0;attempt<3;attempt++) {
+    const url=roomEndpoint(code),response=await fetch(url,{cache:"no-store",headers:{"X-Firebase-ETag":"true"}});
+    if (!response.ok) throw Error("Room unavailable");
+    const record=await response.json(),tag=response.headers.get("etag"),g=record?.game;
+    if (record?.timeoutGame) { record.game=record.timeoutGame;return {record,tag}; }
+    if (!g?.started || record.closedBy || g.roundPending || !deviceTurnIsTimed(g,false)) return {record,tag};
+    const now=Date.now();
+    if (g.turnDeadline==null) g.turnDeadline=now+TableRules.turnLimitMs;
+    else if (TableRules.forfeitOverdueTurn(g,g.turnDeadline,now)) {
+      g.turnDeadline=null;record.timeoutGame=g;
+    } else return {record,tag};
+    if (!tag) throw Error("Room version unavailable");
+    record.version=Math.max(now,(record.version||0)+1);
+    const saved=await fetch(url,{method:"PUT",headers:{"Content-Type":"application/json","if-match":tag},body:JSON.stringify(record)});
+    if (saved.ok) return {record,tag:null};
+    if (saved.status!==412) break;
+  }
+  throw Error("The room changed. Try again.");
 }
 
 function openGameList() {
@@ -541,11 +625,11 @@ function openGameList() {
     await Promise.all(openGamesForPlayer().filter(g => g.saved.onlineRoomCode).map(async ({ key, saved }) => {
       try {
         const record = await readRoom(saved.onlineRoomCode);
-        if (visit !== hubVisit || !record?.game || (!record.closedBy && record.version <= (saved.roomVersion || 0))) return;
+        if (visit !== hubVisit || !record?.game || (!record.closedBy && !(record.game.turnForfeit && !saved.turnForfeit) && record.version <= (saved.roomVersion || 0))) return;
         const latest = readSavedGame(key);
         if (!latest || latest.savedAt !== saved.savedAt) return;
         if (record.closedBy) localStorage.removeItem(key);
-        else if (record.game.started) {
+        else if (record.game.started || record.game.turnForfeit) {
           localStorage.setItem(key, JSON.stringify({ ...saved, ...record.game, savedAt: record.version, roomVersion: record.version }));
         } else if (record.game.rematchAvailable) localStorage.removeItem(key);
         changed = true;
@@ -568,7 +652,7 @@ async function resumeRoom({ key, saved }) {
   try {
     const record = await readRoom(saved.onlineRoomCode);
     if (visit !== hubVisit) return;
-    if (record?.closedBy || !record?.game?.started) {
+    if (record?.closedBy || (!record?.game?.started && !record?.game?.turnForfeit)) {
       if (record?.closedBy || record?.game?.rematchAvailable) localStorage.removeItem(key);
       renderGameHub();
       els.hubStatus.textContent = record?.closedBy ? record.closedBy + " quit the game." : "This table is no longer in play.";
@@ -753,6 +837,7 @@ async function joinOnlineRoom() {
 }
 
 function setOnlineRoom(code) {
+  restartTimedRoom=false;
   clearTileArrival();
   if (state.online.roomCode !== code) reviewedResultId = null;
   state.online.roomCode = code;
@@ -794,6 +879,8 @@ function serializeGameState() {
     started: state.started,
     roundPending: state.roundPending,
     roundResult: state.roundResult,
+    turnDeadline: state.turnDeadline,
+    turnForfeit: state.turnForfeit,
     blockedPasses: state.blockedPasses,
     privacyMode: false,
     needsHandoff: false,
@@ -873,6 +960,8 @@ function applyRemoteGame(game, live = false, origin = null) {
   state.target = game.target || 100;
   state.started = Boolean(game.started);
   state.roundPending = Boolean(game.roundPending);
+  state.turnDeadline = game.turnDeadline ?? null;
+  state.turnForfeit = game.started ? null : game.turnForfeit || null;
   state.blockedPasses = game.blockedPasses || 0;
   state.privacyMode = false;
   state.needsHandoff = false;
@@ -903,6 +992,7 @@ async function pushRoomState(force = false) {
     updatedAt: new Date().toISOString(),
     game: serializeGameState(),
   };
+  if (restartTimedRoom) { payload.timeoutGame=null;restartTimedRoom=false; }
   try {
     state.online.syncing = true;
     const response = await fetch(roomEndpoint(), {
@@ -924,10 +1014,7 @@ async function pullRoomState(force = false) {
   if (!onlineReady() || !state.online.roomCode || state.online.syncing) return false;
   const requestedRoom = state.online.roomCode;
   try {
-    const response = await fetch(roomEndpoint(), { cache: "no-store",
-      headers: state.online.joining ? { "X-Firebase-ETag": "true" } : {} });
-    if (!response.ok) throw Error("Room unavailable");
-    let payload = await response.json();
+    const {record:payload,tag}=await readClockRoom(requestedRoom);
     if (state.online.roomCode !== requestedRoom || state.computerGame) return false;
     if (!payload?.game) {
       if (force) setOnlineStatus("Room not found.");
@@ -945,9 +1032,9 @@ async function pullRoomState(force = false) {
           return false;
         }
         // Claim only an unchanged seat in an unchanged match; another phone may be joining too.
-        const tag = response.headers.get("etag");
         if (!tag) throw Error("Room version unavailable");
         players[seat] = { ...players[seat], name };
+        if (payload.game.turnDeadline==null) payload.game.turnDeadline=TableRules.nextDeadline(payload.game,Date.now(),deviceTurnIsTimed(payload.game,false));
         payload.game.lastRoster = players.map(p => ({ name: p.name }));
         payload.version = Math.max(Date.now(), Number(payload.version || 0) + 1);
         payload.updatedAt = new Date().toISOString();
@@ -959,7 +1046,7 @@ async function pullRoomState(force = false) {
       }
       state.online.joining = false;
     }
-    if (force || payload.version > state.online.lastVersion) {
+    if (force || payload.version > state.online.lastVersion || payload.game.turnForfeit && !state.turnForfeit) {
       state.online.lastVersion = payload.version || Date.now();
       applyRemoteGame(payload.game, live);
     }
@@ -1021,10 +1108,16 @@ function readSavedGame(key = savedGameStorageKey) {
 }
 
 function saveCurrentGame() {
-  if (!state.started || club?.user) return;
+  if ((!state.started && !state.turnForfeit) || club?.user) return;
   try {
+    const existing=readSavedGame(currentSaveKey());
+    if (!state.online.roomCode && state.started && existing?.turnForfeit && existing.tableId && existing.tableId===state.tableId) return;
     localStorage.setItem(currentSaveKey(), JSON.stringify({
+      tableId:state.tableId,
       savedAt: Date.now(),
+      started: state.started,
+      turnDeadline: state.turnDeadline,
+      turnForfeit: state.turnForfeit,
       onlineRoomCode: state.online.roomCode,
       roomVersion: state.online.lastVersion,
       players: state.players.map(({ name, score, hand, color }) => ({ name, score, hand, color })),
@@ -1071,6 +1164,7 @@ function continueSavedGame(key) {
   stopTableTimers();
   setComputerMode(entry.key === computerSaveKey() || saved.lastSettings?.computerGame === true);
   if (!state.computerGame) activeFriendKey = entry.key;
+  state.tableId=saved.tableId || saved.roomCode || entry.key;
   state.players = saved.players || [];
   state.boneyard = saved.boneyard || [];
   state.board = restoreBoard(saved.board);
@@ -1081,15 +1175,17 @@ function continueSavedGame(key) {
   state.round = saved.round || 1;
   state.turnHistory = TableRules.readTurnHistory(saved.turnHistory, state.round, state.players.length);
   state.target = saved.target || 100;
-  state.started = true;
+  state.turnForfeit = saved.turnForfeit || null;
+  state.turnDeadline = saved.turnDeadline ?? null;
+  state.started = !state.turnForfeit;
   state.roundPending = Boolean(saved.roundPending);
   state.roundResult = state.roundPending ? restoreRoundResult(saved.roundResult, state.round, false) : null;
   reviewedResultId = null;
   state.blockedPasses = saved.blockedPasses || 0;
   state.privacyMode = !state.computerGame && saved.privacyMode !== false;
-  state.needsHandoff = state.privacyMode && !state.roundPending;
+  state.needsHandoff = state.started && state.privacyMode && !state.roundPending;
   state.challenge = null;
-  state.rematchAvailable = false;
+  state.rematchAvailable = !!state.turnForfeit;
   state.lastRoster = saved.lastRoster || [];
   state.lastSettings = saved.lastSettings || { target: state.target, privacyMode: state.privacyMode };
   if (state.computerGame) state.lastSettings = { ...state.lastSettings, computerGame: true, privacyMode: false };
@@ -1273,6 +1369,7 @@ async function startGame(options = null) {
   }
   stopTableTimers();
   setComputerMode(options?.computerGame === true);
+  state.tableId=globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+"-"+Math.random().toString(36).slice(2);
   if (!state.computerGame) {
     activeFriendKey = friendSavePrefix + (state.online.roomCode ? "room:" + state.online.roomCode
       : globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2));
@@ -1294,6 +1391,7 @@ async function startGame(options = null) {
   state.lastSettings = { target, privacyMode, computerGame: state.computerGame };
   state.round = 1;
   state.roundResult = null;
+  state.turnForfeit = null;
   state.turnHistory = [];
   reviewedResultId = null;
   state.started = true;
@@ -1306,6 +1404,7 @@ async function startGame(options = null) {
 function startRematch() {
   if (club?.match) return club.create(true);
   if (!state.lastRoster.length || !state.lastSettings) return;
+  restartTimedRoom=!!(state.turnForfeit && state.online.roomCode);
   state.rematchAvailable = false;
   startGame({
     roster: state.lastRoster.map((player) => ({ ...player })),
@@ -1343,6 +1442,7 @@ function returnAfterQuit(message) {
 
 async function confirmQuitGame() {
   if (!state.started || !els.quitDialog.open || els.confirmQuitBtn.disabled) return;
+  if (checkDeviceTimeout()) return;
   els.keepPlayingBtn.disabled = els.confirmQuitBtn.disabled = true;
   els.quitError.hidden = true;
   try {
@@ -1368,6 +1468,7 @@ async function confirmQuitGame() {
 }
 
 function clearTable() {
+  setDeadlineWake(null);
   if (els.quitDialog.open) els.quitDialog.close();
   if (club?.match) { club.leave(); state.online.roomCode = ""; }
   state.lastPlay = null;
@@ -1381,6 +1482,8 @@ function clearTable() {
   setComputerMode(false);
   state.roundPending = false;
   state.roundResult = null;
+  state.turnDeadline = state.turnForfeit = null;
+  state.tableId=null;
   reviewedResultId = null;
   state.rematchAvailable = false;
   state.challenge = null;
@@ -1418,6 +1521,7 @@ function startRound() {
   state.selectedId = null;
   state.blockedPasses = 0;
   state.needsHandoff = state.privacyMode;
+  startTurnClock();
   render(state.round === 1
     ? `Round 1: ${state.players[state.current].name} has the opener.`
     : `Round ${state.round}: ${state.players[state.current].name} opens with any tile.`);
@@ -1549,6 +1653,7 @@ function takeComputerTurn() {
 function playTile(tileId, side, origin = null) {
   if (!state.started || state.roundPending || waitingOnline()) return;
   if (club?.match) return club.move({type:"play",tileId,side}, origin);
+  if (checkDeviceTimeout()) return;
   const player = currentPlayer();
   const tileIndex = player.hand.findIndex((tile) => tile.id === tileId);
   if (tileIndex < 0) return;
@@ -1600,6 +1705,7 @@ function drawTile() {
 function drawFromBoneyard(player) {
   if (!state.started || state.roundPending || state.needsHandoff || waitingOnline() || needsSpinnerChoice()
     || !player || player !== currentPlayer()) return;
+  if (checkDeviceTimeout()) return;
   if (hasPlayable(player) || state.boneyard.length === 0) {
     render(state.boneyard.length ? "You already have a playable tile." : "The boneyard is empty. Pass if you cannot play.");
     return;
@@ -1610,12 +1716,14 @@ function drawFromBoneyard(player) {
   const myComputerRack = state.computerGame && player === state.players[0];
   if (!myComputerRack) player.hand.sort(sortTiles);
   state.blockedPasses = 0;
+  startTurnClock();
   render(myComputerRack ? `You drew ${tile.left}|${tile.right} from the boneyard.` : `${player.name} drew a tile.`);
 }
 
 function passTurn() {
   if (club?.match) return club.move({type:"pass"});
   if (!state.started || state.roundPending || waitingOnline() || needsSpinnerChoice()) return;
+  if (checkDeviceTimeout()) return;
   const player = currentPlayer();
   if (hasPlayable(player)) {
     render("You have a playable tile.");
@@ -1641,10 +1749,12 @@ function hasPlayable(player) {
 function advanceTurn(message) {
   state.current = (state.current + 1) % state.players.length;
   state.needsHandoff = state.privacyMode;
+  startTurnClock();
   render(message);
 }
 
 function completeTable(message) {
+  state.turnDeadline=null;
   stopTableTimers(true);
   state.roundPending = false;
   state.started = false;
@@ -1701,6 +1811,7 @@ function finishRound(winner, lastPlay = null) {
 
   state.round += 1;
   state.roundPending = true;
+  state.turnDeadline=null;
   render(`${playMessage}${winner.name} wins the round and scores ${points}.`);
   if (!state.online.roomCode) return;
   dealTimer = window.setTimeout(() => {
@@ -1765,8 +1876,9 @@ function render(message = "", publish = true) {
   renderHandoff();
   renderChallenge();
   renderRematch();
-  if (state.started) saveCurrentGame();
+  if (state.started || state.turnForfeit) saveCurrentGame();
   if (publish && (state.started || state.rematchAvailable)) pushRoomState();
+  if (state.started && !club?.match) setDeadlineWake(state.turnDeadline,checkDeviceTimeout);
   if (!els.gameHub.classList.contains("hidden")) renderGameHub();
   if (isComputerTurn() && computerTimer === null) {
     computerTimer = window.setTimeout(takeComputerTurn, 650);
@@ -1804,6 +1916,8 @@ function renderTableDetails() {
   els.tableRound.textContent = `${els.roundLabel.textContent} · First to ${state.target}`;
   els.tableStock.textContent = state.boneyard.length;
   els.tableEnds.textContent = els.openEnds.textContent;
+  els.tableDeadlineRow.hidden=!state.turnDeadline;
+  els.tableDeadline.textContent=state.turnDeadline?formatDeadline(state.turnDeadline):"";
   renderPlayers(els.tableRoster);
   placeTurnHistory(els.tableHistorySlot, state.roundPending ? state.round - 1 : state.round, !els.tableDialog.open);
 }
@@ -1852,7 +1966,7 @@ function renderTurnHistory() {
     } else if (e.type === "end") {
       action.textContent = e.ending === "out" ? "Went out" : e.ending === "blocked" ? "Won the blocked round" : "Reached the winning score";
       if (e.ending !== "target") action.textContent += " · Hand bonus";
-    } else action.textContent = e.type === "draw" ? "Drew a tile" : "Passed";
+    } else action.textContent = e.type === "timeout" ? "Resigned after 72 hours" : e.type === "draw" ? "Drew a tile" : "Passed";
     body.append(name, action);
     if (e.ends?.length) {
       const math = document.createElement("small");
@@ -2252,6 +2366,13 @@ function renderRematch() {
   els.rematchTitle.textContent = final ? (winner ? `${winner.name} wins. Rematch?` : "Play again?")
     : !result ? "Round complete" : result.ending === "blocked" ? `${winner.name} wins the blocked round` : `${winner.name} went out`;
   els.resultDetails.hidden = !result;
+  const timeout=final && state.turnForfeit;
+  els.timeoutReason.hidden=!timeout;
+  if (timeout) {
+    const names=state.players.filter((_,i)=>i!==timeout.loser).map(p=>p.name);
+    els.rematchTitle.textContent=names.length===1 ? names[0]+" wins on time" : new Intl.ListFormat(undefined,{style:"long",type:"conjunction"}).format(names)+" share the win";
+    els.timeoutReason.textContent=state.players[timeout.loser].name+" resigned after 72 hours without a move. No points were added.";
+  }
   if (!result || result.id !== displayedResultId) els.resultHands.innerHTML = "";
   // Room updates can arrive while someone is reading. Leave the revealed racks in place.
   if (result && result.id !== displayedResultId) {
@@ -2540,6 +2661,10 @@ window.addEventListener?.("storage", (event) => {
     returnAfterQuit("This game ended in another tab.");
     return;
   }
+  if (state.started && !state.online.roomCode && event.key===currentSaveKey() && event.newValue) {
+    const saved=readSavedGame(event.key);
+    if (saved?.turnForfeit && (saved.tableId||saved.roomCode)===state.tableId) { continueSavedGame(event.key);return; }
+  }
   if (state.sessionPlayer && !els.gameHub.classList.contains("hidden")) renderGameHub();
 });
 window.addEventListener?.("pageshow", checkDeviceLogin);
@@ -2604,7 +2729,7 @@ els.hand.addEventListener("lostpointercapture", cancelPointer);
 window.addEventListener?.("blur", () => endTileGesture());
 document.addEventListener?.("visibilitychange", () => {
   if (document.hidden) { clearTileArrival(); endTileGesture(); clearHeldDrop(); }
-  else checkDeviceLogin();
+  else { checkDeviceLogin();checkDeviceTimeout();if (!els.gameHub.classList.contains("hidden")) renderGameHub(); }
 });
 window.addEventListener?.("keydown", event => {
   if (event.key === "Escape" && tileDrag) { event.preventDefault(); endTileGesture(); }

@@ -189,9 +189,9 @@ const GamesClub = (() => {
         list.append(row);continue;
       }
       const b=document.createElement("button"),name=document.createElement("strong"),turn=document.createElement("small"),detail=document.createElement("span");
-      b.type="button";b.className="open-game"+(t.seat===t.current?" my-turn":"");b.dataset.focus=t.id;b.onclick=()=>open(t.id);
-      name.textContent=names;turn.className="turn-label";turn.textContent=t.status==="finished"?"Final score":t.roundPending?"Round recap":t.current===t.seat?"Your turn":"Waiting for "+t.players[t.current].name;
-      detail.textContent="Round "+(t.roundPending?t.round-1:t.round)+" · First to "+t.target;b.append(name,turn,detail);list.append(b);
+      b.type="button";b.className="open-game"+(t.status==="playing" && t.seat===t.current?" my-turn":"");b.dataset.focus=t.id;b.onclick=()=>open(t.id);
+      name.textContent=names;turn.className="turn-label";turn.textContent=Number.isInteger(t.timedOutSeat)?timeoutLabel(t.timedOutSeat,t.seat,t.players.length):t.status==="finished"?"Final score":t.roundPending?"Round recap":t.current===t.seat?"Your turn":"Waiting for "+t.players[t.current].name;
+      detail.textContent="Round "+(t.roundPending?t.round-1:t.round)+" · First to "+t.target+(t.turnDeadline?" · Due "+formatDeadline(t.turnDeadline):"");b.append(name,turn,detail);list.append(b);
     }
     if(focus)[...list.querySelectorAll("button")].find(b=>b.dataset.focus===focus)?.focus({preventScroll:true});
   }
@@ -244,7 +244,7 @@ const GamesClub = (() => {
     const priorRack=live?state.players[match.seat]?.hand:null, next=g.players[match.seat].hand;
     // Keep the rack and its scroll position while another player moves.
     if(priorRack && priorRack.length===next.length&&priorRack.every((t,i)=>t.id===next[i].id))g.players[match.seat].hand=priorRack;
-    const projected={...g,roomCode:match.cpu?"Computer table":"Friends table",
+    const projected={...g,turnDeadline:match.turnDeadline,roomCode:match.cpu?"Computer table":"Friends table",
       players:g.players.map(p=>({...p,hand:p.hand||Array(p.count).fill({})})),boneyard:Array(g.stockCount).fill({})};
     applyRemoteGame(projected,live,origin);configureOnlineControls();
   }

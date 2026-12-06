@@ -258,6 +258,7 @@
         <dl class="table-facts">
           <div><dt>Boneyard</dt><dd id="tableStock"></dd></div>
           <div><dt>Open ends</dt><dd id="tableEnds"></dd></div>
+          <div id="tableDeadlineRow" hidden><dt>Turn deadline · 72 hours</dt><dd id="tableDeadline"></dd></div>
         </dl>
         <div id="tableHistorySlot">
           <details class="turn-history" id="turnHistory">
@@ -317,6 +318,7 @@
       <div class="result-content">
         <p id="resultRound" class="result-round">Table complete</p>
         <h2 id="rematchTitle" tabindex="-1" autofocus>Play again?</h2>
+        <p id="timeoutReason" class="result-score" hidden></p>
         <div id="resultDetails" hidden>
           <dl class="result-ledger">
             <div id="resultPlayRow"><dt>Final play</dt><dd id="resultPlay"></dd></div>
