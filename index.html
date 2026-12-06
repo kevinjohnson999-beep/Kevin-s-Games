@@ -83,6 +83,7 @@
           <span id="selectedGameName">Dominoes</span>
           <strong>Open games</strong>
         </div>
+        <button id="pendingResultBtn" class="secondary-btn" type="button" aria-haspopup="dialog" hidden>View final result</button>
         <div id="openGamesList" class="open-games-list"></div>
         <p id="hubStatus" class="hub-status" role="status"></p>
         <button id="continueGameBtn" class="secondary-btn">Continue selected game</button>
@@ -330,6 +331,11 @@
         <p id="resultRound" class="result-round">Table complete</p>
         <h2 id="rematchTitle" tabindex="-1" autofocus>Play again?</h2>
         <p id="timeoutReason" class="result-score" hidden></p>
+        <section id="finalScores" hidden>
+          <h3>Final scores</h3>
+          <dl id="finalScoreList" class="result-ledger"></dl>
+          <p id="finalMove" class="result-score" hidden></p>
+        </section>
         <div id="resultDetails" hidden>
           <dl class="result-ledger">
             <div id="resultPlayRow"><dt>Final play</dt><dd id="resultPlay"></dd></div>
@@ -341,6 +347,7 @@
           <div id="resultHands"></div>
         </div>
         <div id="resultHistorySlot"></div>
+        <p id="finalReviewError" class="form-error" role="alert" hidden></p>
         <button id="resultQuitBtn" class="text-command quit-link" type="button" aria-haspopup="dialog" hidden>Quit game</button>
       </div>
       <div class="dialog-actions result-actions">
