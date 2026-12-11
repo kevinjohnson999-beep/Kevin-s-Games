@@ -71,6 +71,11 @@
         </header>
         <p id="lobbyNotice" class="hub-status" role="status"></p>
         <button id="shelfInvites" class="secondary-btn" hidden></button>
+        <details id="myTurnShelf" class="turn-shelf">
+          <summary>My turn <span id="myTurnCount">0 games</span></summary>
+          <p id="myTurnStatus" class="hub-status" role="status"></p>
+          <div id="myTurnList" class="turn-list"></div>
+        </details>
         <button id="chooseDominoesBtn" class="game-tile">
           <strong>Dominoes</strong>
           <span>Open games and new matches</span>
@@ -136,6 +141,7 @@
           <div class="sound-toolbar"><h2 id="ckTurn" aria-live="polite"></h2>
             <label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label></div>
           <p id="ckDue" hidden></p><p id="ckMessage" role="status"></p>
+          <div id="ckNextTurnSlot" class="next-turn-slot"></div>
           <button id="ckCancelMove" type="button" class="secondary-btn" hidden>Clear selection</button>
           <button id="chDraw" type="button" class="secondary-btn" hidden>Claim draw</button>
           <button id="ckRematch" type="button" class="primary-btn" hidden>Rematch</button>
@@ -367,6 +373,17 @@
       </div>
     </dialog>
 
+    <dialog id="nextTurnDialog" class="table-dialog" aria-labelledby="nextTurnTitle" aria-describedby="nextTurnMatch">
+      <section id="nextTurnPrompt" class="table-dialog-body next-turn-prompt" aria-labelledby="nextTurnTitle">
+        <h2 id="nextTurnTitle">Switch to your next game?</h2>
+        <p id="nextTurnMatch" aria-live="polite"></p>
+        <p id="nextTurnError" class="form-error" role="status" hidden></p>
+        <div class="dialog-actions">
+          <button id="stayAtTable" class="secondary-btn" type="button" autofocus>Stay here</button>
+          <button id="switchTable" class="primary-btn" type="button">Switch game</button>
+        </div>
+      </section>
+    </dialog>
     <dialog id="quitDialog" class="table-dialog" aria-labelledby="quitTitle" aria-describedby="quitDescription">
       <div class="table-dialog-body quit-prompt">
         <h2 id="quitTitle">Quit this game?</h2>
@@ -427,6 +444,7 @@
           <div id="resultHands"></div>
         </div>
         <div id="resultHistorySlot"></div>
+        <div id="dominoNextTurnSlot" class="next-turn-slot"></div>
         <p id="finalReviewError" class="form-error" role="alert" hidden></p>
         <button id="resultQuitBtn" class="text-command quit-link" type="button" aria-haspopup="dialog" hidden>Quit game</button>
       </div>

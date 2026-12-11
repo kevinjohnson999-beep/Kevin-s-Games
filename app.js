@@ -76,6 +76,9 @@ let currentDeviceResultId = null;
 let lastOfferedResult = null;
 let finishingResult = false;
 const seenDeviceResults = new Set();
+const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess"};
+let shelfOnlineTables = {}, shelfUnavailable = false, shelfListKey = null;
+let nextTurnOffer = null;
 
 const els = {
   authScreen: document.querySelector("#authScreen"),
@@ -90,6 +93,17 @@ const els = {
   gameLobby: document.querySelector("#gameLobby"),
   lobbyPlayer: document.querySelector("#lobbyPlayer"),
   lobbyNotice: document.querySelector("#lobbyNotice"),
+  myTurnShelf: document.querySelector("#myTurnShelf"),
+  myTurnCount: document.querySelector("#myTurnCount"),
+  myTurnStatus: document.querySelector("#myTurnStatus"),
+  myTurnList: document.querySelector("#myTurnList"),
+  nextTurnDialog: document.querySelector("#nextTurnDialog"),
+  nextTurnPrompt: document.querySelector("#nextTurnPrompt"),
+  nextTurnMatch: document.querySelector("#nextTurnMatch"),
+  nextTurnError: document.querySelector("#nextTurnError"),
+  stayAtTable: document.querySelector("#stayAtTable"),
+  switchTable: document.querySelector("#switchTable"),
+  dominoNextTurnSlot: document.querySelector("#dominoNextTurnSlot"),
   chooseDominoesBtn: document.querySelector("#chooseDominoesBtn"),
   showAppQrBtn: document.querySelector("#showAppQrBtn"),
   hubInviteQrBtn: document.querySelector("#hubInviteQrBtn"),
@@ -391,6 +405,8 @@ function syncAuthMode() {
 function showAuth() {
   globalThis.CheckersUI?.hide();
   stopHubUpdates();
+  resetShelfTurns();
+  els.myTurnShelf.open = false;
   historyRequest++;
   if (els.gameHistoryDialog.open) els.gameHistoryDialog.close();
   els.gameHistoryList.replaceChildren();
@@ -440,6 +456,7 @@ function openPlatform() {
 function showLobby() {
   globalThis.CheckersUI?.hide();
   stopHubUpdates();
+  resetShelfTurns();
   state.gameChosen = false;
   els.authScreen.classList.add("hidden");
   els.gameLobby.classList.remove("hidden");
@@ -448,6 +465,8 @@ function showLobby() {
   els.lobbyPlayer.textContent = state.sessionPlayer ? `Signed in as ${state.sessionPlayer.name}` : "Signed in";
   els.lobbyNotice.textContent = "";
   renderLobby();
+  if (club?.user) club.refresh();
+  else watchSavedRooms(renderMyTurns,els.lobbyNotice);
 }
 
 function chooseDominoes() {
@@ -461,6 +480,192 @@ function chooseDominoes() {
 
 function renderLobby() {
   renderGameHub();
+  renderMyTurns();
+}
+
+function shelfVisible() {
+  return !!state.sessionPlayer && !els.gameLobby.classList.contains("hidden");
+}
+
+function resetShelfTurns() {
+  shelfOnlineTables={};shelfUnavailable=false;shelfListKey=null;
+  els.myTurnList.replaceChildren();els.myTurnCount.textContent="";els.myTurnStatus.textContent="";
+}
+
+function updateOnlineShelf(lists,unavailable=false) {
+  if (!club?.user || !shelfVisible()) return;
+  Object.assign(shelfOnlineTables,lists);
+  shelfUnavailable=unavailable;
+  renderMyTurns();
+}
+
+function boardOptions(kind) {
+  return {kind,name:state.sessionPlayer.name,request:club?.user?club[kind]:null,back:showLobby,invite:showAppQRCode,
+    onPlayed:offerNextTurn,onLeave:dismissNextTurn,onResult:placeNextTurnOffer};
+}
+
+function chooseBoardGame(kind,selection=null) {
+  if (!state.sessionPlayer || !globalThis.CheckersUI) return;
+  stopHubUpdates();
+  els.gameLobby.classList.add("hidden");
+  els.gameHub.classList.add("hidden");
+  els.appShell.classList.add("hidden");
+  return CheckersUI.open(boardOptions(kind),selection);
+}
+
+function isShelfTurn(t,now=Date.now()) {
+  return t.status==="playing" && !t.roundPending && Number.isInteger(t.seat) && t.current===t.seat
+    && t.players?.[t.seat]?.name && !TableRules.overdue(t.turnDeadline,now);
+}
+
+function shelfTurnRows(onlineTables=shelfOnlineTables) {
+  const games=new Map(),viewer=accountKey(state.sessionPlayer.name),now=Date.now();
+  function add(kind,mode,id,t,matchId=id) {
+    if(!t.players?.[t.seat]?.name || accountKey(t.players[t.seat].name)!==viewer)return;
+    const key=JSON.stringify([kind,mode,matchId]);
+    if(!games.has(key) || (t.updated||0)>(games.get(key).t.updated||0))games.set(key,{key,kind,mode,id,t});
+  }
+  if(club?.user) {
+    for(const [kind,tables] of Object.entries(onlineTables))for(const t of tables)add(kind,"online",t.id,t);
+  } else {
+    for(const {key,saved,seat} of openGamesForPlayer()) {
+      add("dominoes","device",key,{status:saved.quitBy||saved.turnForfeit?"finished":"playing",seat,current:saved.current,
+        players:saved.players,round:saved.round,roundPending:saved.roundPending,turnDeadline:saved.turnDeadline,
+        updated:saved.savedAt},saved.tableId||saved.onlineRoomCode||key);
+    }
+  }
+  for(const kind of ["checkers","chess"]) {
+    for(const {table,mode} of globalThis.CheckersUI?.savedShelfTables(boardOptions(kind))||[])add(kind,mode,table.id,table);
+  }
+  return [...games.values()].filter(({t})=>isShelfTurn(t,now)).map(({key,kind,mode,id,t})=>({
+    key,kind,mode,id,opponents:t.players.filter((_,i)=>i!==t.seat).map(p=>p.name).join(", "),
+    round:t.round||1,due:t.turnDeadline||null,updated:t.updated||0
+  })).sort((a,b)=>(a.due??Infinity)-(b.due??Infinity)||b.updated-a.updated||a.key.localeCompare(b.key));
+}
+
+function renderMyTurns() {
+  if(!shelfVisible())return;
+  const rows=shelfTurnRows(),loading=club?.user && !shelfOnlineTables.dominoes && !shelfUnavailable;
+  setDeadlineWake(rows.find(r=>r.due)?.due,renderMyTurns);
+  const count=!rows.length && loading?"Checking...":!rows.length && shelfUnavailable?"Unavailable":
+    rows.length+(rows.length===1?" game":" games");
+  const status=shelfUnavailable?"Some online turns could not be checked.":loading?"Checking online games...":
+    rows.length?"":"No games are waiting for your turn.";
+  if(els.myTurnCount.textContent!==count)els.myTurnCount.textContent=count;
+  if(els.myTurnStatus.textContent!==status)els.myTurnStatus.textContent=status;
+  const stamp=JSON.stringify(rows);
+  if(stamp===shelfListKey)return;
+  shelfListKey=stamp;
+  const focus=document.activeElement?.dataset?.turnKey;
+  const buttons=rows.map(({key,kind,mode,id,opponents,round,due})=>{
+    const row=document.createElement("button"),name=document.createElement("strong"),
+      tag=document.createElement("small"),detail=document.createElement("span");
+    row.type="button";row.className="open-game my-turn";row.dataset.turnKey=key;
+    name.textContent=opponents;tag.className="turn-label";tag.textContent=shelfGameNames[kind];
+    detail.textContent=(kind==="dominoes"?"Round "+round:mode==="online"?"Online match":mode==="cpu"?"Computer match":"On this device")
+      +(due?" · Due "+formatDeadline(due):"");
+    row.append(name,tag,detail);
+    row.addEventListener("click",()=>shelfVisible()&&openWaitingGame({kind,mode,id}));
+    return row;
+  });
+  els.myTurnList.replaceChildren(...buttons);
+  if(focus && els.myTurnShelf.open)(buttons.find(b=>b.dataset.turnKey===focus)||els.myTurnShelf.querySelector("summary"))?.focus({preventScroll:true});
+}
+
+function openWaitingGame({kind,mode,id}) {
+  if(kind!=="dominoes")return chooseBoardGame(kind,{id,mode});
+  return mode==="online"?club.openTable(id):continueSavedGame(id,true);
+}
+
+function dismissNextTurn() {
+  if(!nextTurnOffer)return;
+  nextTurnOffer=null;
+  if(els.nextTurnDialog.open)els.nextTurnDialog.close();
+  if(els.nextTurnPrompt.parentElement!==els.nextTurnDialog)els.nextTurnDialog.append(els.nextTurnPrompt);
+}
+
+function stillAtTurn(offer) {
+  return nextTurnOffer===offer && state.sessionPlayer===offer.player && offer.source.active();
+}
+
+async function otherWaitingTurns(offer) {
+  let lists={},unavailable=new Set();
+  const src=offer.source;
+  if(club?.user)lists=(await club.openLists()).lists;
+  else {
+    const rooms=openGamesForPlayer().filter(g=>g.saved.onlineRoomCode && !(src.kind==="dominoes"&&g.key===src.id));
+    if(rooms.length)unavailable=onlineReady()?(await syncSavedRooms(rooms,hubVisit)).unavailable:new Set(rooms.map(g=>g.key));
+  }
+  if(!stillAtTurn(offer))return [];
+  if(offer.next && (offer.next.mode==="online" && !lists[offer.next.kind] ||
+    offer.next.kind==="dominoes" && offer.next.mode==="device" && unavailable.has(offer.next.id))) {
+    throw Error("Couldn't check that game. Try again or stay here.");
+  }
+  return shelfTurnRows(lists).filter(r=>!(r.kind===src.kind && r.mode===src.mode && (r.id===src.id||r.key===src.key))
+    && !(r.kind==="dominoes" && r.mode==="device" && unavailable.has(r.id)));
+}
+
+function placeNextTurnOffer() {
+  const offer=nextTurnOffer;
+  if(!offer?.next || !stillAtTurn(offer))return;
+  const slot=offer.source.resultSlot(),dialog=els.nextTurnDialog;
+  // Keep final scores and round recaps in front, with the same two choices inside the result.
+  if(slot && dialog.open)dialog.close();
+  const parent=slot||dialog;
+  if(els.nextTurnPrompt.parentElement!==parent)parent.append(els.nextTurnPrompt);
+  if(!slot && !dialog.open){
+    if(document.querySelector("dialog[open]")?.open){dismissNextTurn();return;}
+    dialog.showModal();
+  }
+}
+
+function presentNextTurn(offer,row) {
+  offer.next=row;
+  els.nextTurnMatch.textContent="Your turn in "+shelfGameNames[row.kind]+" against "+row.opponents+".";
+  els.nextTurnError.hidden=true;els.switchTable.disabled=false;
+  placeNextTurnOffer();
+}
+
+async function offerNextTurn(source,delay=0,confirmed=null) {
+  dismissNextTurn();
+  if(!source || !state.sessionPlayer || document.hidden || !source.active())return;
+  const offer=nextTurnOffer={source,player:state.sessionPlayer},showAfter=Date.now()+delay;
+  try {
+    if(confirmed!=null && !await confirmed){if(stillAtTurn(offer))dismissNextTurn();return;}
+    if(!stillAtTurn(offer))return;
+    const [next]=await otherWaitingTurns(offer);
+    if(!stillAtTurn(offer))return;
+    if(!next){dismissNextTurn();return;}
+    const left=showAfter-Date.now();
+    if(left>0 && typeof globalThis.setTimeout==="function")await new Promise(resolve=>setTimeout(resolve,left));
+    if(!stillAtTurn(offer))return;
+    if(document.hidden || TableRules.overdue(next.due,Date.now())){dismissNextTurn();return;}
+    presentNextTurn(offer,next);
+  }catch{if(stillAtTurn(offer))dismissNextTurn();} // Looking up another turn must not interrupt the saved move.
+}
+
+async function switchToNextTurn() {
+  const offer=nextTurnOffer;
+  if(!offer?.next || offer.busy || !stillAtTurn(offer))return;
+  offer.busy=true;els.switchTable.disabled=true;
+  try{
+    const rows=await otherWaitingTurns(offer);
+    if(!stillAtTurn(offer))return;
+    const chosen=rows.find(r=>r.key===offer.next.key);
+    if(!chosen){
+      if(rows.length)presentNextTurn(offer,rows[0]);else dismissNextTurn();
+      return;
+    }
+    if(!await offer.source.acknowledge() || !stillAtTurn(offer))return;
+    dismissNextTurn();
+    if(offer.source.kind==="dominoes")clearTable();
+    showLobby();
+    await openWaitingGame(chosen);
+  }catch(error){
+    if(stillAtTurn(offer)){els.nextTurnError.textContent=error.message;els.nextTurnError.hidden=false;}
+  }finally{
+    if(stillAtTurn(offer)){offer.busy=false;els.switchTable.disabled=false;}
+  }
 }
 
 function showNewGameSetup(computerGame = false) {
@@ -593,7 +798,7 @@ async function showGameHistory() {
       scores.textContent=t.players.map((p,i)=>p.name+": "+t.scores[i]).join(" · ");
       date.textContent=historyDate.format(t.updated)+" · First to "+t.target;
       row.append(name,outcome,scores,date);
-      if (canReview) { row.type="button";row.onclick=()=>club?.user?club.openResult(t.id,request):openArchivedResult(t); }
+      if (canReview) { row.type="button";row.onclick=()=>club?.user?club.openTable(t.id,request):openArchivedResult(t); }
       els.gameHistoryList.append(row);
     }
   } catch (error) {
@@ -725,6 +930,7 @@ function renderGameHub() {
 }
 
 function stopHubUpdates() {
+  dismissNextTurn();
   if (!state.started) setDeadlineWake(null);
   hubVisit++;
   if (hubTimer !== null) window.clearTimeout(hubTimer);
@@ -761,14 +967,17 @@ function openGameList() {
   els.hubStatus.textContent = "";
   renderGameHub();
   if (club?.user) return club.refresh();
-  if (!onlineReady() || !openGamesForPlayer().some(g => g.saved.onlineRoomCode)) return;
-  const visit = hubVisit;
-  async function refresh() {
-    let changed = false, offline = false;
-    await Promise.all(openGamesForPlayer().filter(g => g.saved.onlineRoomCode).map(async ({ key, saved }) => {
+  return watchSavedRooms(renderGameHub,els.hubStatus);
+}
+
+async function syncSavedRooms(rooms,visit) {
+    let changed=false;
+    const unavailable=new Set();
+    await Promise.all(rooms.map(async ({ key, saved }) => {
       try {
         const record = await readRoom(saved.onlineRoomCode);
-        if (visit !== hubVisit || !record?.game || (!record.closedBy && !(record.game.turnForfeit && !saved.turnForfeit) && record.version <= (saved.roomVersion || 0))) return;
+        if(!record?.game){unavailable.add(key);return;}
+        if (visit !== hubVisit || (!record.closedBy && !(record.game.turnForfeit && !saved.turnForfeit) && record.version <= (saved.roomVersion || 0))) return;
         const latest = readSavedGame(key);
         if (!latest || latest.savedAt !== saved.savedAt) return;
         if (record.closedBy || !record.game.started && record.game.rematchAvailable) {
@@ -779,19 +988,28 @@ function openGameList() {
           localStorage.setItem(key, JSON.stringify({ ...saved, ...record.game, savedAt: record.version, roomVersion: record.version }));
         }
         changed = true;
-      } catch { offline = true; }
+      } catch { unavailable.add(key); }
     }));
+    return {changed,unavailable};
+}
+
+function watchSavedRooms(redraw,notice) {
+  if (!onlineReady() || !openGamesForPlayer().some(g => g.saved.onlineRoomCode)) return;
+  const visit = hubVisit;
+  async function refresh() {
+    const {changed,unavailable}=await syncSavedRooms(openGamesForPlayer().filter(g=>g.saved.onlineRoomCode),visit);
     if (visit !== hubVisit) return;
-    if (changed) renderGameHub();
-    els.hubStatus.textContent = offline ? "Offline. Showing last known turns." : "";
+    if (changed) redraw();
+    notice.textContent = unavailable.size ? "Offline. Showing last known turns." : "";
     if (openGamesForPlayer().some(g => g.saved.onlineRoomCode)) hubTimer = window.setTimeout(refresh, 7500);
   }
   return refresh();
 }
 
-async function resumeRoom({ key, saved }) {
+async function resumeRoom({ key, saved, seat },fromShelf=false) {
+  const notice=fromShelf?els.lobbyNotice:els.hubStatus;
   if (!onlineReady()) {
-    els.hubStatus.textContent = "Online rooms are not connected on this device.";
+    notice.textContent = "Online rooms are not connected on this device.";
     return;
   }
   const visit = hubVisit;
@@ -803,8 +1021,14 @@ async function resumeRoom({ key, saved }) {
         archiveDeviceGame({...saved,...record.game},key,record.closedBy,record.version);
         localStorage.removeItem(key);
       }
-      renderGameHub();
-      els.hubStatus.textContent = record?.closedBy ? record.closedBy + " quit the game." : "This table is no longer in play.";
+      if(fromShelf)renderMyTurns();else renderGameHub();
+      notice.textContent = record?.closedBy ? record.closedBy + " quit the game." : "This table is no longer in play.";
+      return;
+    }
+    if(fromShelf && (!record.game.started || record.game.roundPending || record.game.current!==seat)){
+      if(readSavedGame(key)?.savedAt===saved.savedAt && record.version>=(saved.roomVersion||0))
+        localStorage.setItem(key,JSON.stringify({...saved,...record.game,savedAt:record.version,roomVersion:record.version}));
+      renderMyTurns();notice.textContent="This game is no longer waiting for your turn.";
       return;
     }
     stopHubUpdates();
@@ -814,7 +1038,7 @@ async function resumeRoom({ key, saved }) {
     state.online.lastVersion = record.version;
     applyRemoteGame(record.game);
   } catch {
-    if (visit === hubVisit) els.hubStatus.textContent = "Couldn't reach this table. Reconnect and try again.";
+    if (visit === hubVisit) notice.textContent = "Couldn't reach this table. Reconnect and try again.";
   }
 }
 
@@ -1163,8 +1387,10 @@ async function pushRoomState(force = false) {
     });
     if (!response.ok) throw Error("Room unavailable");
     configureOnlineControls();
+    return true;
   } catch (error) {
     setOnlineStatus("Offline");
+    return false;
   } finally {
     state.online.syncing = false;
   }
@@ -1278,7 +1504,7 @@ function saveCurrentGame() {
   if (state.turnForfeit) currentDeviceResultId=archiveDeviceGame({...serializeGameState(),onlineRoomCode:state.online.roomCode},currentSaveKey());
   try {
     const existing=readSavedGame(currentSaveKey());
-    if (!state.online.roomCode && state.started && existing?.turnForfeit && existing.tableId && existing.tableId===state.tableId) return;
+    if (!state.online.roomCode && state.started && existing?.turnForfeit && existing.tableId && existing.tableId===state.tableId) return false;
     localStorage.setItem(currentSaveKey(), JSON.stringify({
       tableId:state.tableId,
       savedAt: Date.now(),
@@ -1306,8 +1532,9 @@ function saveCurrentGame() {
       lastSettings: state.lastSettings,
       roomCode: els.roomCode.textContent,
     }));
+    return true;
   } catch (error) {
-    // Ongoing-game save is a convenience for this device.
+    return false;
   }
 }
 
@@ -1319,14 +1546,15 @@ function clearSavedGame() {
   }
 }
 
-function continueSavedGame(key) {
+function continueSavedGame(key,fromShelf=false) {
   const entry = openGamesForPlayer(!!key).find(game => !key || game.key === key);
+  if(fromShelf && !entry?.mine){renderMyTurns();return;}
   if (!entry) {
     renderLobby();
     return;
   }
   const saved = entry.saved;
-  if (saved.onlineRoomCode) return resumeRoom(entry);
+  if (saved.onlineRoomCode) return resumeRoom(entry,fromShelf);
   stopHubUpdates();
   stopTableTimers();
   setComputerMode(entry.key === computerSaveKey() || saved.lastSettings?.computerGame === true);
@@ -1535,6 +1763,7 @@ async function startGame(options = null) {
     target = Number(els.targetScore.value);
     privacyMode = els.privacyMode.checked;
   }
+  dismissNextTurn();
   stopTableTimers();
   globalThis.GameAudio?.stop();
   setComputerMode(options?.computerGame === true);
@@ -1639,6 +1868,7 @@ async function confirmQuitGame() {
 }
 
 function clearTable() {
+  dismissNextTurn();
   globalThis.GameAudio?.stop();
   reviewingArchive=null;currentDeviceResultId=null;state.quitBy=null;
   setDeadlineWake(null);
@@ -1803,6 +2033,22 @@ function waitingOnline() {
   return Boolean(state.online.roomCode && state.sessionPlayer && onlineSeat() !== state.current);
 }
 
+function dominoOfferSource() {
+  const name=state.sessionPlayer?.name,actor=currentPlayer()?.name;
+  if(!name || !actor || accountKey(name)!==accountKey(actor) || isComputerTurn() || state.needsHandoff)return null;
+  const online=!!club?.match,tableId=state.tableId,room=state.online.roomCode,visit=hubVisit;
+  const mode=online?"online":"device",id=online?club.match.id:currentSaveKey();
+  return {kind:"dominoes",mode,id,key:JSON.stringify(["dominoes",mode,online?id:tableId||room||id]),
+    active:()=>hubVisit===visit && !els.appShell.classList.contains("hidden") && state.tableId===tableId && state.online.roomCode===room,
+    resultSlot:()=>state.roundPending||!state.started||els.rematchOverlay.open?els.dominoNextTurnSlot:null,
+    acknowledge:()=>state.started||acknowledgeDominoResult()
+  };
+}
+
+function dominoOfferDelay() {
+  return tileArrival?Math.max(0,tileArrival.duration-(performance.now()-tileArrival.start)):0;
+}
+
 function takeComputerTurn() {
   computerTimer = null;
   if (!isComputerTurn() || els.quitDialog.open) return;
@@ -1833,6 +2079,7 @@ function playTile(tileId, side, origin = null) {
   const tile = player.hand[tileIndex];
   if (!canPlay(tile, side)) return;
 
+  const source=dominoOfferSource();
   const nextBoard = boardAfterPlay(tile, side);
   state.lastPlay = TableRules.lastMove(player.name,tile,side,state.board,boardScore(nextBoard));
   const atCenter = nextBoard.spinner !== state.board.spinner;
@@ -1850,21 +2097,17 @@ function playTile(tileId, side, origin = null) {
     player.score += score;
   }
 
+  let saved;
   if (player.hand.length === 0) {
-    finishRound(player, {
+    saved=finishRound(player, {
       tile,
       playScore: score,
     });
-    return;
-  }
-
-  if (player.score >= state.target) {
+  }else if (player.score >= state.target) {
     recordRoundResult(player, "target", score, 0);
-    completeTable(`${player.name} wins the table with ${player.score} points.`);
-    return;
-  }
-
-  advanceTurn(playMessage(player, tile, score));
+    saved=completeTable(`${player.name} wins the table with ${player.score} points.`);
+  }else saved=advanceTurn(playMessage(player, tile, score));
+  if(source)offerNextTurn(source,dominoOfferDelay(),saved);
 }
 
 function playMessage(player, tile, score) {
@@ -1907,13 +2150,11 @@ function passTurn() {
     render("Draw before passing.");
     return;
   }
+  const source=dominoOfferSource();
   state.blockedPasses += 1;
   TableRules.recordTurn(state, "pass");
-  if (state.blockedPasses >= state.players.length) {
-    finishRound(findLowestPipPlayer());
-    return;
-  }
-  advanceTurn(`${player.name} passed.`);
+  const saved=state.blockedPasses>=state.players.length?finishRound(findLowestPipPlayer()):advanceTurn(`${player.name} passed.`);
+  if(source)offerNextTurn(source,0,saved);
 }
 
 function hasPlayable(player) {
@@ -1924,7 +2165,7 @@ function advanceTurn(message) {
   state.current = (state.current + 1) % state.players.length;
   state.needsHandoff = state.privacyMode;
   startTurnClock();
-  render(message);
+  return render(message);
 }
 
 function completeTable(message) {
@@ -1938,7 +2179,7 @@ function completeTable(message) {
   currentDeviceResultId=archiveDeviceGame({...serializeGameState(),onlineRoomCode:state.online.roomCode},currentSaveKey());
   clearSavedGame();
   render(message, false);
-  pushRoomState(true);
+  return state.online.roomCode?pushRoomState(true):true;
 }
 
 function recordRoundResult(winner, ending, playPoints, bonus) {
@@ -1981,20 +2222,20 @@ function finishRound(winner, lastPlay = null) {
     : "";
 
   if (winner.score >= state.target) {
-    completeTable(`${playMessage}${winner.name} wins the table with ${winner.score} points.`);
-    return;
+    return completeTable(`${playMessage}${winner.name} wins the table with ${winner.score} points.`);
   }
 
   state.round += 1;
   state.roundPending = true;
   state.turnDeadline=null;
   announceDominoWin();
-  render(`${playMessage}${winner.name} wins the round and scores ${points}.`);
-  if (!state.online.roomCode) return;
+  const saved=render(`${playMessage}${winner.name} wins the round and scores ${points}.`);
+  if (!state.online.roomCode) return saved;
   dealTimer = window.setTimeout(() => {
     dealTimer = null;
     if (state.started && state.roundPending && state.online.roomCode) startRound();
   }, 1500);
+  return saved;
 }
 
 function handPips(player) {
@@ -2053,13 +2294,14 @@ function render(message = "", publish = true) {
   renderHandoff();
   renderChallenge();
   renderRematch();
-  if (state.started || state.turnForfeit) saveCurrentGame();
-  if (publish && (state.started || state.rematchAvailable)) pushRoomState();
+  const stored=state.started || state.turnForfeit?saveCurrentGame():null;
+  const saved=publish && (state.started || state.rematchAvailable)?pushRoomState():null;
   if (state.started && !club?.match) setDeadlineWake(state.turnDeadline,checkDeviceTimeout);
   if (!els.gameHub.classList.contains("hidden")) renderGameHub();
   if (isComputerTurn() && computerTimer === null) {
     computerTimer = window.setTimeout(takeComputerTurn, 650);
   }
+  return state.online.roomCode?saved:stored;
 }
 
 function renderPlayers(list = els.playersList) {
@@ -2537,21 +2779,27 @@ function closeResultDialog() {
   els.finalReviewError.hidden=true;
 }
 
+function acknowledgeDominoResult() {
+  if(club?.match)return club.acknowledgeResult();
+  if(currentDeviceResultId && state.sessionPlayer) {
+    const key=deviceSeenKey(currentDeviceResultId);
+    seenDeviceResults.add(key);
+    try {localStorage.setItem(key,"1");} catch { /* Still acknowledged for this session. */ }
+  }
+  return true;
+}
+
 async function finishResult(replay=false) {
   if(!els.rematchOverlay.open || finishingResult)return;
   if(state.started) {if(!replay)resetToSetup();return;}
   if(!state.rematchAvailable && !state.quitBy || replay && (state.quitBy||archiveRematchBlocked()))return;
+  dismissNextTurn();
   finishingResult=true;
   els.newSetupBtn.disabled=els.rematchBtn.disabled=true;
   els.finalReviewError.hidden=true;
   try {
-    if(club?.match) {
-      if(!await club.acknowledgeResult())return;
-    } else if(currentDeviceResultId && state.sessionPlayer) {
-      const key=deviceSeenKey(currentDeviceResultId);
-      seenDeviceResults.add(key);
-      try {localStorage.setItem(key,"1");} catch { /* Still acknowledged for this session. */ }
-    }
+    const acknowledged=acknowledgeDominoResult();
+    if(acknowledged!==true && !await acknowledged)return;
     els.rematchBtn.disabled=false;
     if(replay)await startRematch();
     else resetToSetup();
@@ -2643,6 +2891,7 @@ function renderRematch() {
   closeTableDetails();
   placeTurnHistory(els.resultHistorySlot, round, !els.rematchOverlay.open);
   if (!els.rematchOverlay.open) els.rematchOverlay.showModal();
+  placeNextTurnOffer();
 }
 
 function renderCredentials() {
@@ -2954,14 +3203,14 @@ els.authPassword.addEventListener("keydown", (event) => {
   if (event.key === "Enter") els.authSubmitBtn.click();
 });
 els.chooseDominoesBtn.addEventListener("click", chooseDominoes);
+els.stayAtTable.addEventListener("click",dismissNextTurn);
+els.switchTable.addEventListener("click",switchToNextTurn);
+els.nextTurnDialog.addEventListener("cancel",event=>{event.preventDefault();dismissNextTurn();});
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
-for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"]])document.querySelector(selector)?.addEventListener("click", () => {
-  if(!state.sessionPlayer || !globalThis.CheckersUI)return;
-  stopHubUpdates();
-  els.gameLobby.classList.add("hidden");
-  els.gameHub.classList.add("hidden");
-  els.appShell.classList.add("hidden");
-  CheckersUI.open({kind,name:state.sessionPlayer.name,request:club?.user?club[kind]:null,back:showLobby,invite:showAppQRCode});
+for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"]])
+  document.querySelector(selector)?.addEventListener("click",()=>chooseBoardGame(kind));
+els.myTurnShelf.addEventListener("toggle",()=>{
+  if(els.myTurnShelf.open && shelfVisible()){renderMyTurns();if(club?.user)club.refresh();}
 });
 els.hubInviteQrBtn?.addEventListener("click", showAppQRCode);
 els.continueGameBtn.addEventListener("click", () => continueSavedGame());
@@ -2976,6 +3225,7 @@ window.addEventListener?.("storage", (event) => {
     if (saved?.turnForfeit && (saved.tableId||saved.roomCode)===state.tableId) { continueSavedGame(event.key);return; }
   }
   if (state.sessionPlayer && !els.gameHub.classList.contains("hidden")) renderGameHub();
+  if (shelfVisible()) renderMyTurns();
 });
 window.addEventListener?.("pageshow", checkDeviceLogin);
 els.startNewGameBtn.addEventListener("click", () => showNewGameSetup());
@@ -3019,6 +3269,7 @@ els.drawBtn.addEventListener("click", drawTile);
 els.passBtn.addEventListener("click", passTurn);
 els.nextRoundBtn.addEventListener("click", () => {
   if (!state.started || !els.rematchOverlay.open) return;
+  dismissNextTurn();
   globalThis.GameAudio?.stop();
   reviewedResultId = state.roundResult?.id || String(state.round - 1);
   if (club?.match) {
@@ -3044,7 +3295,8 @@ els.hand.addEventListener("lostpointercapture", cancelPointer);
 window.addEventListener?.("blur", () => endTileGesture());
 document.addEventListener?.("visibilitychange", () => {
   if (document.hidden) { clearTileArrival(); endTileGesture(); clearHeldDrop(); }
-  else { checkDeviceLogin();checkDeviceTimeout();if (!els.gameHub.classList.contains("hidden")) renderGameHub(); }
+  else { checkDeviceLogin();checkDeviceTimeout();if (!els.gameHub.classList.contains("hidden")) renderGameHub();
+    if (shelfVisible()) renderMyTurns(); }
 });
 window.addEventListener?.("keydown", event => {
   if (event.key === "Escape" && tileDrag) { event.preventDefault(); endTileGesture(); }
@@ -3077,6 +3329,7 @@ els.revealBtn.addEventListener("click", async () => {
     els.handoffPassword.select();
     return;
   }
+  dismissNextTurn();
   state.needsHandoff = false;
   render(`${currentPlayer().name}'s turn.`);
 });

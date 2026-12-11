@@ -38,7 +38,7 @@ const GamesClub = (() => {
   }
   function enter(u) {
     epoch++; user=u; document.body.classList.add("club-account");
-    enterGameShelf(u); configureOnlineControls(); refresh();
+    enterGameShelf(u); configureOnlineControls();
   }
   function end(clearStored=true) {
     epoch++; clearTimeout(timer); tables=[];pendingResults=[];user=null;
@@ -140,12 +140,33 @@ const GamesClub = (() => {
     if(user)timer=setTimeout(refresh,document.hidden?12000:match?(match.cpu?950:1800):4500);
   }
   let lookup=0;
+  async function openLists(kinds=Object.keys(shelfGameNames)) {
+    const lists={};
+    const replies=await Promise.allSettled(kinds.map(k=>api((k==="dominoes"?"":k+"/")+"tables/open")));
+    const denied=replies.find(r=>r.status==="rejected"&&r.reason.status===401);
+    if(denied)throw denied.reason;
+    let dominoes;
+    replies.forEach((r,i)=>{
+      if(r.status!=="fulfilled")return;
+      const kind=kinds[i];lists[kind]=r.value.tables;
+      if(kind==="dominoes")dominoes=r.value;
+    });
+    return {lists,dominoes,unavailable:replies.some(r=>r.status==="rejected")};
+  }
   async function refresh() {
     if(!user)return;
-    const n=++lookup,gen=epoch,id=match?.id;
+    const n=++lookup,gen=epoch,id=match?.id,visit=shelfVisible()?hubVisit:null;
     clearTimeout(timer);
     try {
-      const result=await api(id?"tables/"+id:"tables/open");
+      let result;
+      if(visit!==null && !id){
+        const batch=await openLists();
+        if(n!==lookup||gen!==epoch||visit!==hubVisit||!shelfVisible())return;
+        for(const [kind,rows] of Object.entries(batch.lists))if(kind!=="dominoes")
+          globalThis.CheckersUI?.shelfCount(rows.filter(t=>t.reply==="pending"&&t.status==="pending").length,kind);
+        result=batch.dominoes;updateOnlineShelf(batch.lists,batch.unavailable);
+        if(!result)return;
+      }else result=await api(id?"tables/"+id:"tables/open");
       if(n!==lookup||gen!==epoch||id!==match?.id)return;
       if(id) {
         if(result.table.version>tableVersion && !acting)apply(result,true);
@@ -158,16 +179,10 @@ const GamesClub = (() => {
         if(changed)dashboard();
         if(linked){const t=tables.find(t=>t.id===linked);linked=null;if(t){chooseDominoes();if(t.status==="playing")await open(t.id);}}
         if(els.hubStatus.dataset.connection){els.hubStatus.textContent="";delete els.hubStatus.dataset.connection;}
-        if(globalThis.CheckersUI && !els.gameLobby.classList.contains("hidden")){
-          for(const kind of ["checkers","chess"]){
-            let list;try{list=await api(kind+"/tables/open");}catch(e){if(e.status===404)continue;throw e;}
-            if(n!==lookup||gen!==epoch)return;
-            CheckersUI.shelfCount(list.tables.filter(t=>t.reply==="pending"&&t.status==="pending").length,kind);
-          }
-        }
       }
     }catch(e){if(n!==lookup||gen!==epoch)return;
       if(e.status===401){end();els.authMessage.textContent=e.message;return;}
+      if(visit===hubVisit && shelfVisible())updateOnlineShelf({},true);
       if(id)setOnlineStatus("Reconnecting");else{els.hubStatus.dataset.connection="offline";els.hubStatus.textContent=e.message;}
     }finally{if(n===lookup&&gen===epoch)timeLater();}
   }
@@ -228,12 +243,17 @@ const GamesClub = (() => {
     finally{button.disabled=false;}
   }
   async function open(id,previous=null,visit=null){
-    const gen=epoch;
+    const gen=epoch,fromShelf=shelfVisible()?hubVisit:null;
     try{const r=await api("tables/"+id);if(gen!==epoch||!user||previous!==null&&(!els.gameHistoryDialog.open||previous!==historyRequest))return;
+      if(fromShelf!==null){
+        if(fromShelf!==hubVisit||!shelfVisible())return;
+        if(!isShelfTurn(r.table)){els.lobbyNotice.textContent="This game is no longer waiting for your turn.";await refresh();return;}
+      }
       if(visit!==null && (!canOfferResult(visit)||!r.table.resultPending))return;
       if(previous!==null)els.gameHistoryDialog.close();
       if(r.game){apply(r);timeLater();}else await refresh();
-    }catch(e){if(gen===epoch)(previous===null?els.hubStatus:els.gameHistoryStatus).textContent=e.message;}
+    }catch(e){if(gen===epoch && (fromShelf===null||fromShelf===hubVisit))
+      (fromShelf!==null?els.lobbyNotice:previous===null?els.hubStatus:els.gameHistoryStatus).textContent=e.message;}
   }
   async function computer() {
     const gen=epoch;
@@ -257,10 +277,12 @@ const GamesClub = (() => {
   async function move(body,origin=null){
     if(!match||acting)return;
     const gen=epoch,id=match.id,previousResult=body.type==="next"?state.roundResult?.id:null;acting=true;
+    const source=(body.type==="play"||body.type==="pass")&&match.seat===match.current?dominoOfferSource():null;
     try{const r=await api("tables/"+id+"/action",{...body,version:tableVersion});
       if(gen===epoch&&match?.id===id&&r.table.version>=tableVersion){
         if(previousResult){reviewedResultId=previousResult;storage("localStorage","setItem",keyForReview(id),previousResult);}
         apply(r,true,origin);
+        if(source)offerNextTurn(source,dominoOfferDelay());
       }
     }catch(e){if(gen===epoch)els.statusTitle.textContent=e.message;}
     finally{if(gen===epoch){acting=false;refresh();}}
@@ -292,8 +314,8 @@ const GamesClub = (() => {
   };
   return {get enabled(){return !deviceMode;},get user(){return user;},get match(){return match;},init,signin,signout,paintAuth,
     checkers:boardApi("checkers"),chess:boardApi("chess"),
-    dashboard,refresh,setup,create,computer,move,quit,leave,acknowledgeResult,
-    history:()=>api("tables/history").then(r=>r.tables),openResult:open,
+    dashboard,refresh,openLists,setup,create,computer,move,quit,leave,acknowledgeResult,
+    history:()=>api("tables/history").then(r=>r.tables),openTable:open,
     reviewed(){return match?storage("localStorage","getItem",keyForReview(match.id)):null;},
     review(id){if(match)storage("localStorage","setItem",keyForReview(match.id),id);}};
 })();

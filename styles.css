@@ -122,6 +122,22 @@ button:disabled {
   cursor: pointer;
 }
 
+.turn-shelf { margin-top: 12px; }
+.turn-shelf summary {
+  min-height: 46px;
+  padding: 12px;
+  border: 1px solid #aac9b8;
+  border-radius: 6px;
+  background: #e0f2e8;
+  color: var(--green-dark);
+  font-weight: 700;
+  cursor: pointer;
+}
+.turn-shelf summary:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 2px; }
+.turn-shelf summary span { float: right; margin-left: 8px; font-size: .9rem; }
+.turn-list { display: grid; gap: 6px; }
+.turn-list:not(:empty) { margin-top: 8px; }
+
 .game-tile {
   width: 100%;
   min-height: 84px;
@@ -1212,6 +1228,11 @@ input[type="email"] {
 .quit-prompt h2, .quit-prompt p { margin: 0; }
 .quit-prompt h2 { font-size: 1.25rem; }
 .quit-prompt p { line-height: 1.45; }
+.next-turn-prompt { min-width: 0; overflow-wrap: anywhere; }
+.next-turn-prompt h2, .next-turn-prompt p { margin: 0; }
+.next-turn-prompt h2 { font-size: 1.15rem; }
+.next-turn-slot:empty { display: none; }
+.next-turn-slot .next-turn-prompt { margin-block: 12px; padding: 12px 0; border-block: 1px solid var(--line); }
 button.quit-link { color: #8d352d; }
 .quit-confirm { background: #92392f; color: #fff; font-weight: 700; }
 .quit-confirm:disabled { opacity: .65; }

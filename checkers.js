@@ -13,23 +13,24 @@ globalThis.CheckersUI=(()=>{
   const online=m=>m.mode==="online";
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(label,fn,cls="secondary-btn")=>{const b=node("button",label,cls);b.type="button";b.onclick=fn;return b;};
-  const prefix=()=>"kevins-games-"+(isChess?"chess":"checkers")+":"+JSON.stringify([cfg.request?"online":"device",cfg.name.normalize("NFKC").toLowerCase()])+":";
+  const prefix=(options=cfg)=>"kevins-games-"+(options.kind==="chess"?"chess":"checkers")+":"+JSON.stringify([options.request?"online":"device",options.name.normalize("NFKC").toLowerCase()])+":";
   const write=m=>localStorage.setItem(prefix()+m.table.id,JSON.stringify(m));
-  function readLocal(id) {
-    const raw=localStorage.getItem(prefix()+id);
+  function readLocal(id,options=cfg) {
+    const key=prefix(options)+id,raw=localStorage.getItem(key);
     if(!raw)return null;
     const m=JSON.parse(raw),t=m.table;
     if(!m.game||!t||!["cpu","shared"].includes(m.mode))return null;
-    if(R.forfeitOverdueTurn(m.game,t.turnDeadline,Date.now())){
-      t.status="finished";t.resultPending=true;t.updated=t.turnDeadline;t.turnDeadline=null;t.version++;write(m);
+    const rules=options.kind==="chess"?ChessRules:CheckersRules;
+    if(rules.forfeitOverdueTurn(m.game,t.turnDeadline,Date.now())){
+      t.status="finished";t.resultPending=true;t.updated=t.turnDeadline;t.turnDeadline=null;t.version++;localStorage.setItem(key,JSON.stringify(m));
     }
     return m;
   }
-  function locals() {
-    const entries=[],p=prefix();
+  function locals(options=cfg) {
+    const entries=[],p=prefix(options);
     for(let i=0;i<localStorage.length;i++){
       const k=localStorage.key(i);if(!k?.startsWith(p))continue;
-      try{const m=readLocal(k.slice(p.length));if(m)entries.push(m);}catch{/* Ignore an unreadable individual record. */}
+      try{const m=readLocal(k.slice(p.length),options);if(m)entries.push(m);}catch{/* Ignore an unreadable individual record. */}
     }
     return entries.sort((a,b)=>b.table.updated-a.table.updated);
   }
@@ -47,7 +48,7 @@ globalThis.CheckersUI=(()=>{
   }
   const wrapped=r=>({...r,mode:"online"});
   function clearView() {
-    if(match)globalThis.GameAudio?.stop();
+    if(match){cfg?.onLeave?.();globalThis.GameAudio?.stop();}
     stopDrag();stopMotion();cancelPromotion();flipped=false;
     clearTimeout(timer);timer=null;epoch++;read++;busy=false;pick=[];match=null;listKey="";
     if(dialog.open)dialog.close();
@@ -103,11 +104,12 @@ globalThis.CheckersUI=(()=>{
     clearView();hub.classList.remove("hidden");el("ckChallenge").hidden=!cfg.request;
     el("ckHubStatus").textContent="";loadList();schedule();
   }
-  function open(options){
+  function open(options,selection=null){
     hide();cfg=options;isChess=options.kind==="chess";R=isChess?ChessRules:CheckersRules;title=isChess?"Chess":"Checkers";
     el("ckHubName").textContent=el("ckTableName").textContent=title;
     hub.setAttribute("aria-label",title+" open games");table.setAttribute("aria-label",title+" table");board.setAttribute("aria-label",title+" board");
     table.classList.toggle("chess-table",isChess);el("chFlip").hidden=!isChess;showHub();
+    if(selection)return action(n=>openTable(selection.id,selection.mode,n,true));
   }
   async function loadList() {
     const n=epoch,seq=++read;
@@ -123,9 +125,10 @@ globalThis.CheckersUI=(()=>{
     clearView();match=m;table.classList.remove("hidden");el("ckLog").open=false;
     status("");paintBoard();schedule();
   }
-  async function openTable(id,mode,n) {
+  async function openTable(id,mode,n,fromShelf=false) {
     const m=mode==="online"?wrapped(await cfg.request("/"+id)):readLocal(id);
     if(!current(n))return;
+    if(fromShelf && (!m?.game?.started || m.table.current!==m.table.seat))throw Error("This game is no longer waiting for your turn.");
     if(!m?.game)throw Error("This match is not ready to play.");
     showBoard(m);
   }
@@ -331,6 +334,7 @@ globalThis.CheckersUI=(()=>{
     if(single)globalThis.GameAudio?.move(isChess?"chess":"checkers",delay);
     const winner=result.game.roundResult?.winner;
     if(finished&&Number.isInteger(winner))globalThis.GameAudio?.win([result.game.players[winner].name],{delay});
+    if(finished)cfg?.onResult?.();
   }
   function piece(p) {
     if(isChess){
@@ -417,7 +421,16 @@ globalThis.CheckersUI=(()=>{
       if(online(m))result=wrapped(await cfg.request("/"+m.table.id+"/action",{...move,version:m.table.version}));
       else {result=readLocal(m.table.id);if(result.table.version!==m.table.version)throw Error("The board has changed. Select your piece again.");
         R.act(result.game,result.game.current,move);saveLocal(result);}
-      if(current(n))receive(result,d);
+      if(!current(n))return;
+      receive(result,d);
+      if(move.type==="move" && m.game.current===m.table.seat){
+        const id=m.table.id;
+        cfg.onPlayed?.({kind:isChess?"chess":"checkers",mode:m.mode,id,
+          active:()=>current(n)&&match?.table.id===id,
+          resultSlot:()=>match&&!match.game.started?el("ckNextTurnSlot"):null,
+          acknowledge:async()=>{if(!match.game.started)await seen(match);return current(n);}
+        },motion?.duration||0);
+      }
     });
   }
   function place(part,s,d=null) {
@@ -493,5 +506,9 @@ globalThis.CheckersUI=(()=>{
     if(online(m)){await cfg.request("",{opponents:[other]});if(!current(n))return;remote=[];pending=[];showHub();status("Rematch challenge sent.");}
     else showBoard(localStart(m.mode,other,isChess?1-m.table.seat:0,m.level));
   });
-  return {open,hide,shelfCount};
+  function savedShelfTables(options) {
+    try {return locals(options).filter(m=>m.game.started).map(({table,mode})=>({table,mode}));}
+    catch {return [];} // Online turns are still available if device storage is blocked.
+  }
+  return {open,hide,shelfCount,savedShelfTables};
 })();
