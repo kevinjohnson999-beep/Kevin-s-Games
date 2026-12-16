@@ -1,7 +1,7 @@
 {
   "name": "Kevin's Games",
   "short_name": "Kevin's Games",
-  "description": "Play Dominoes, Checkers, Chess, and Connect Four with friends on your phone or tablet.",
+  "description": "Play Solitaire solo, or enjoy Dominoes, Checkers, Chess and Connect Four with friends on your phone or tablet.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

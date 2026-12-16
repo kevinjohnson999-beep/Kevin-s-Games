@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="./checkers.css" />
     <link rel="stylesheet" href="./chess.css" />
     <link rel="stylesheet" href="./connect-four.css" />
+    <link rel="stylesheet" href="./solitaire.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -98,10 +99,63 @@
             <g fill="#ff7771"><circle cx="20" cy="44" r="2.9"/><circle cx="28" cy="44" r="2.9"/><circle cx="28" cy="28" r="2.9"/><circle cx="36" cy="36" r="2.9"/></g>
           </svg>
         </button>
+        <button id="chooseSolitaireBtn" class="game-tile sol-shelf-tile" type="button">
+          <strong>Solitaire</strong><span id="solShelfNote">Klondike &middot; One player</span>
+          <svg class="sol-mini" viewBox="0 0 70 60" aria-hidden="true" focusable="false">
+            <g stroke-width="1.5"><rect x="8" y="8" width="30" height="42" rx="3" transform="rotate(-16 24 29)" fill="#19554c" stroke="#376e5f"/>
+              <rect x="17" y="7" width="30" height="42" rx="3" transform="rotate(-4 32 28)" fill="#fffef9" stroke="#97a89d"/>
+              <g transform="rotate(12 43 32)"><rect x="27" y="9" width="30" height="42" rx="3" fill="#fffef9" stroke="#97a89d"/>
+                <path d="M33 19l1.8-5 1.8 5m-2.9-1.5h2.2" fill="none" stroke="#ab3443"/>
+                <path d="M42 38c-2-2-8-5.7-8-10.1 0-4.2 5.1-5.2 8-1.3 3-3.9 8-2.9 8 1.3 0 4.4-6 8.1-8 10.1z" fill="#ab3443" stroke="none"/></g></g>
+          </svg>
+        </button>
         <div class="sound-toolbar"><label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label>
           <button id="signOutBtn" class="secondary-btn">Sign out</button></div>
       </div>
     </section>
+
+    <main id="solTable" class="sol-table hidden" aria-label="Solitaire table">
+      <header class="sol-header"><div class="sol-head-inner">
+        <div><span>Kevin's Games</span><h1>Solitaire</h1></div>
+        <button id="solBack" type="button" class="secondary-btn sol-back"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
+      </div></header>
+      <div class="sol-layout">
+        <div class="sol-toolbar">
+          <div class="sol-variant"><strong>Klondike</strong><span id="solVariant">Draw 1</span></div>
+          <div class="sol-actions" role="group" aria-label="Game actions">
+            <button id="solUndo" type="button" title="Undo last move" disabled><svg aria-hidden="true"><use href="#sol-undo"/></svg>Undo</button>
+            <button id="solHint" type="button" title="Show a legal move"><svg aria-hidden="true"><use href="#sol-bulb"/></svg>Hint</button>
+            <button id="solNew" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#sol-plus"/></svg>New deal</button>
+          </div>
+        </div>
+        <div id="solBoard" class="sol-board" role="group" aria-label="Klondike playing cards">
+          <div class="sol-rail-labels" aria-hidden="true"><span>Stock</span><span>Waste</span><span>Foundations</span></div>
+          <div id="solRail" class="sol-rail"></div>
+          <div id="solColumns" class="sol-columns" role="group" aria-label="Tableau"></div>
+        </div>
+        <div id="solResult" class="sol-result" role="status" hidden><strong>You won!</strong><span id="solResultDetail"></span>
+          <button id="solAgain" class="primary-btn" type="button">Play again</button></div>
+        <footer class="sol-footer">
+          <div class="sol-stats"><span>Moves <b id="solMoves">0</b></span><span>Foundations <b id="solProgress">0 / 52</b></span></div>
+          <label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label>
+        </footer>
+        <p id="solStatus" class="sol-status" role="status" aria-live="polite"></p>
+        <p id="solSaveError" class="sol-warning" role="alert" hidden></p>
+      </div>
+    </main>
+    <dialog id="solDialog" class="table-dialog" aria-labelledby="solDialogTitle">
+      <form id="solDealForm" class="table-dialog-body">
+        <h2 id="solDialogTitle">New deal</h2>
+        <fieldset class="sol-options"><legend>Cards per draw</legend>
+          <label><input type="radio" name="solDraw" value="1" checked>Draw one</label>
+          <label><input type="radio" name="solDraw" value="3">Draw three</label>
+        </fieldset>
+        <p id="solReplace" class="hub-status">A new deal replaces the current hand on this device.</p>
+        <div class="dialog-actions"><button id="solCancel" class="secondary-btn" type="button" autofocus>Cancel</button>
+          <button class="primary-btn" type="submit">Deal cards</button></div>
+        <button id="solRestart" type="button" class="text-command">Restart this deal</button>
+      </form>
+    </dialog>
 
     <section id="gameHub" class="entry-screen hidden" aria-label="Open games">
       <div class="entry-card hub-card">
@@ -478,6 +532,10 @@
         <rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/>
         <path d="M21 16h-3a2 2 0 0 0-2 2v3 M21 21v.01 M12 7v3a2 2 0 0 1-2 2H7 M3 12h.01 M12 3h.01 M12 16v.01 M16 12h1 M21 12v.01 M12 21v-1"/>
       </symbol>
+      <symbol id="sol-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/></symbol>
+      <symbol id="sol-undo" viewBox="0 0 24 24"><path d="M3 12h12a5 5 0 0 1 0 10h-3M3 12l6-6M3 12l6 6" transform="translate(0 -2)"/></symbol>
+      <symbol id="sol-bulb" viewBox="0 0 24 24"><path d="M9 18h6m-5 4h4m1-8c.2-1 .7-1.7 1.5-2.5a6 6 0 1 0-9 0C8.3 12.3 8.8 13 9 14"/></symbol>
+      <symbol id="sol-plus" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8m-4-4v8"/></symbol>
     </svg>
     <dialog id="qrOverlay" class="qr-dialog" aria-labelledby="qrTitle">
       <div class="handoff-card qr-card">
@@ -507,6 +565,8 @@
     <script src="./connect-four-rules.js"></script>
     <script src="./connect-four-board.js"></script>
     <script src="./checkers.js"></script>
+    <script src="./solitaire-rules.js"></script>
+    <script src="./solitaire.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

@@ -404,6 +404,7 @@ function syncAuthMode() {
 
 function showAuth() {
   globalThis.CheckersUI?.hide();
+  globalThis.SolitaireUI?.hide();
   stopHubUpdates();
   resetShelfTurns();
   els.myTurnShelf.open = false;
@@ -455,6 +456,7 @@ function openPlatform() {
 
 function showLobby() {
   globalThis.CheckersUI?.hide();
+  globalThis.SolitaireUI?.hide();
   stopHubUpdates();
   resetShelfTurns();
   state.gameChosen = false;
@@ -464,6 +466,7 @@ function showLobby() {
   els.appShell.classList.add("hidden");
   els.lobbyPlayer.textContent = state.sessionPlayer ? `Signed in as ${state.sessionPlayer.name}` : "Signed in";
   els.lobbyNotice.textContent = "";
+  if (state.sessionPlayer) globalThis.SolitaireUI?.shelf(solitaireOptions());
   renderLobby();
   if (club?.user) club.refresh();
   else watchSavedRooms(renderMyTurns,els.lobbyNotice);
@@ -471,6 +474,7 @@ function showLobby() {
 
 function chooseDominoes() {
   globalThis.CheckersUI?.hide();
+  globalThis.SolitaireUI?.hide();
   state.gameChosen = true;
   els.gameLobby.classList.add("hidden");
   els.gameHub.classList.remove("hidden");
@@ -504,8 +508,23 @@ function boardOptions(kind) {
     onPlayed:offerNextTurn,onLeave:dismissNextTurn,onResult:placeNextTurnOffer};
 }
 
+function solitaireOptions() {
+  return {name:state.sessionPlayer.name, scope:club?.user?"online":"device", back:showLobby};
+}
+
+function chooseSolitaire() {
+  if (!state.sessionPlayer || !globalThis.SolitaireUI || !globalThis.SolitaireRules) return;
+  stopHubUpdates();
+  globalThis.CheckersUI?.hide();
+  els.gameLobby.classList.add("hidden");
+  els.gameHub.classList.add("hidden");
+  els.appShell.classList.add("hidden");
+  SolitaireUI.open(solitaireOptions());
+}
+
 function chooseBoardGame(kind,selection=null) {
   if (!state.sessionPlayer || !globalThis.CheckersUI) return;
+  globalThis.SolitaireUI?.hide();
   stopHubUpdates();
   els.gameLobby.classList.add("hidden");
   els.gameHub.classList.add("hidden");
@@ -3203,6 +3222,7 @@ els.authPassword.addEventListener("keydown", (event) => {
   if (event.key === "Enter") els.authSubmitBtn.click();
 });
 els.chooseDominoesBtn.addEventListener("click", chooseDominoes);
+document.querySelector("#chooseSolitaireBtn")?.addEventListener("click",chooseSolitaire);
 els.stayAtTable.addEventListener("click",dismissNextTurn);
 els.switchTable.addEventListener("click",switchToNextTurn);
 els.nextTurnDialog.addEventListener("cancel",event=>{event.preventDefault();dismissNextTurn();});

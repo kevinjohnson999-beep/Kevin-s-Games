@@ -49,6 +49,7 @@ globalThis.GameAudio = (() => {
 
   const rate = 24000, tau = 2 * Math.PI;
   const impacts = {
+    solitaire: {length:.105, hits:[[.034,.45]], modes:[[540,.13,.016],[1620,.08,.009]], brush:.27},
     // Two hard contacts, a light hollow disc, and a felt slide with a heavier wooden landing.
     dominoes: {length:.16, hits:[[0,1],[.033,.56]], modes:[[935,.31,.026],[2170,.24,.017],[3185,.14,.009]], brush:0},
     checkers: {length:.14, hits:[[.012,1]], modes:[[615,.28,.022],[1250,.17,.016],[1840,.08,.009]], brush:.06},
