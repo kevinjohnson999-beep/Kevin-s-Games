@@ -5,8 +5,8 @@ globalThis.CheckersUI=(()=>{
   const reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let cfg=null,match=null,pick=[],remote=[],pending=[],timer=null,epoch=0,read=0,busy=false,listKey="",prompt="";
   let motion=null,drag=null,swallowClick=false;
-  let isChess=false,isFour=false,R=CheckersRules,title="Checkers",flipped=false,promotion=null,choicesByMove={};
-  const rulesFor=kind=>kind==="connectfour"?ConnectFourRules:kind==="chess"?ChessRules:CheckersRules;
+  let isChess=false,isFour=false,isGin=false,R=CheckersRules,title="Checkers",flipped=false,promotion=null,choicesByMove={};
+  const rulesFor=kind=>kind==="ginrummy"?GinRummyRules:kind==="connectfour"?ConnectFourRules:kind==="chess"?ChessRules:CheckersRules;
   const pieceNames={p:"pawn",n:"knight",b:"bishop",r:"rook",q:"queen",k:"king"};
   const computerTurn=m=>m?.mode==="cpu"&&m.game.started&&m.game.current!==m.table.seat;
   const natural=()=>isChess?(match.table.seat===0)!==flipped:match.table.seat===1;
@@ -45,12 +45,14 @@ globalThis.CheckersUI=(()=>{
   function saveLocal(m) {
     const t=m.table,g=m.game;t.current=g.current;t.updated=Date.now();t.version++;
     t.status=g.started?"playing":g.quitBy?"quit":"finished";t.resultPending=!g.started;
-    t.turnDeadline=g.started && !computerTurn(m)?t.updated+limit:null;write(m);
+    t.round=g.round||1;t.roundPending=Boolean(g.roundPending);
+    t.turnDeadline=g.started && !t.roundPending && !computerTurn(m)?t.updated+limit:null;write(m);
   }
   const wrapped=r=>({...r,mode:"online"});
   function clearView() {
     if(match){cfg?.onLeave?.();globalThis.GameAudio?.stop();}
     stopDrag();stopMotion();cancelPromotion();flipped=false;
+    if(isGin)GinRummyBoard.reset();
     clearTimeout(timer);timer=null;epoch++;read++;busy=false;pick=[];match=null;listKey="";
     if(dialog.open)dialog.close();
     hub.classList.add("hidden");table.classList.add("hidden");
@@ -58,9 +60,9 @@ globalThis.CheckersUI=(()=>{
   function hide() {
     clearView();cfg=null;remote=[];pending=[];
     board.replaceChildren();el("ckPlayers").replaceChildren();el("ckGames").replaceChildren();el("ckPast").replaceChildren();
-    el("ckMoves").replaceChildren();el("ckName").value="";for(const kind of ["checkers","chess","connectfour"])shelfCount(0,kind);
+    el("ckMoves").replaceChildren();el("ckName").value="";for(const kind of ["checkers","chess","connectfour","ginrummy"])shelfCount(0,kind);
   }
-  function shelfCount(n,kind){el(kind==="connectfour"?"cfShelfNote":kind==="chess"?"chShelfNote":"ckShelfNote").textContent=n?(n===1?"1 new challenge":n+" new challenges"):"Two players";}
+  function shelfCount(n,kind){el(kind==="ginrummy"?"ginShelfNote":kind==="connectfour"?"cfShelfNote":kind==="chess"?"chShelfNote":"ckShelfNote").textContent=n?(n===1?"1 new challenge":n+" new challenges"):"Two players";}
   function status(text){el(match?"ckMessage":"ckHubStatus").textContent=text;}
   async function action(fn) {
     if(!cfg||busy)return;
@@ -102,14 +104,14 @@ globalThis.CheckersUI=(()=>{
   reducedMotion?.addEventListener?.("change",e=>{if(e.matches)settleMotion();});
   window.addEventListener("storage",e=>{if(cfg&&e.key?.startsWith(prefix()))tick();});
   function showHub() {
-    clearView();hub.classList.remove("hidden");el("ckChallenge").hidden=!cfg.request;
+    clearView();hub.classList.remove("hidden");el("ckChallenge").hidden=!cfg.request;el("ckShared").hidden=isGin;
     el("ckHubStatus").textContent="";loadList();schedule();
   }
   function open(options,selection=null){
-    hide();cfg=options;isChess=options.kind==="chess";isFour=options.kind==="connectfour";R=rulesFor(options.kind);title=isFour?"Connect Four":isChess?"Chess":"Checkers";
+    hide();cfg=options;isChess=options.kind==="chess";isFour=options.kind==="connectfour";isGin=options.kind==="ginrummy";R=rulesFor(options.kind);title=isGin?"Gin Rummy":isFour?"Connect Four":isChess?"Chess":"Checkers";
     el("ckHubName").textContent=el("ckTableName").textContent=title;
     hub.setAttribute("aria-label",title+" open games");table.setAttribute("aria-label",title+" table");board.setAttribute("aria-label",title+" board");
-    table.classList.toggle("chess-table",isChess);table.classList.toggle("four-table",isFour);el("chFlip").hidden=!isChess;showHub();
+    table.classList.toggle("chess-table",isChess);table.classList.toggle("four-table",isFour);table.classList.toggle("gin-table",isGin);el("chFlip").hidden=!isChess;showHub();
     if(selection)return action(n=>openTable(selection.id,selection.mode,n,true));
   }
   async function loadList() {
@@ -151,7 +153,7 @@ globalThis.CheckersUI=(()=>{
     }
     const mine=mode==="shared"||t.seat===t.current;
     const b=button("",()=>action(n=>openTable(t.id,mode,n)),"open-game"+(mine&&!review?" my-turn":""));
-    const turn=review?"View result":mode==="shared"?t.players[t.current].name+"'s turn":mine?"Your turn":"Their turn";
+    const turn=review?"View result":t.roundPending?"Hand recap":mode==="shared"?t.players[t.current].name+"'s turn":mine?"Your turn":"Their turn";
     const due=!review&&t.turnDeadline?" · Due "+date.format(t.turnDeadline):"";
     b.append(node("strong",opponent(t)),node("small",turn,"turn-label"),node("span",summary({mode})+due));return b;
   }
@@ -327,10 +329,11 @@ globalThis.CheckersUI=(()=>{
     const single=sameTable&&moves.length===match.game.moves.length+1;
     const finished=sameTable&&match.game.started&&!result.game.started;
     const partial=pick.length>1?pick:[];
-    const canAnimate=!motion&&single&&(isFour||follows(last.path,partial));
+    const canAnimate=!isGin&&!motion&&single&&(isFour||follows(last.path,partial));
     stopMotion();match=result;pick=[];
     // Local multi-jumps already showed the chosen prefix. Remote moves arrive as entire paths.
-    if(isFour){
+    if(isGin)paintBoard();
+    else if(isFour){
       paintBoard();
       if(canAnimate && !document.hidden && !reducedMotion?.matches){
         const run=ConnectFourBoard.animateDrop(board,last);
@@ -338,7 +341,7 @@ globalThis.CheckersUI=(()=>{
       }
     }else if(!canAnimate||!animateRoute(last.path.slice(Math.max(0,partial.length-1)),release))paintBoard();
     const delay=motion?.duration||0;
-    if(single)globalThis.GameAudio?.move(cfg.kind,delay);
+    if(single&&(!isGin||last.type!=="pass-opening"))globalThis.GameAudio?.move(isGin?"solitaire":cfg.kind,delay);
     const winner=result.game.roundResult?.winner;
     if(finished&&Number.isInteger(winner))globalThis.GameAudio?.win([result.game.players[winner].name],{delay});
     if(finished)cfg?.onResult?.();
@@ -362,7 +365,15 @@ globalThis.CheckersUI=(()=>{
   function paintBoard() {
     if(!match||motion)return;
     stopDrag();
-    const g=match.game,t=match.table,position=R.inspect(g),{pieces,paths:legal,promotions,checked}=position;paths=legal||[];choicesByMove=promotions||{};
+    const g=match.game,t=match.table;
+    if(isGin){
+      el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!g.started;el("ckRematch").hidden=g.started;
+      el("ckDue").hidden=!g.started||!t.turnDeadline;
+      el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
+      GinRummyBoard.render(board,online(match)?g:R.view(g,t.seat),t.seat,{id:t.id,busy,submit:a=>{if(!busy&&match&&isGin)commitMove(a);}});
+      return;
+    }
+    const position=R.inspect(g),{pieces,paths:legal,promotions,checked}=position;paths=legal||[];choicesByMove=promotions||{};
     if(!paths.some(p=>follows(p,pick)))pick=[];
     const sources=new Set(paths.map(p=>p[0])),canMove=!busy&&!!myTurn();
     next=pick.length?landings(pick):[];
@@ -437,7 +448,7 @@ globalThis.CheckersUI=(()=>{
         R.act(result.game,result.game.current,move);saveLocal(result);}
       if(!current(n))return;
       receive(result,d);
-      if(move.type==="move" && m.game.current===m.table.seat){
+      if((move.type==="move"||isGin&&["pass-opening","discard","knock"].includes(move.type)&&!result.game.roundPending) && m.game.current===m.table.seat){
         const id=m.table.id;
         cfg.onPlayed?.({kind:cfg.kind,mode:m.mode,id,
           active:()=>current(n)&&match?.table.id===id,

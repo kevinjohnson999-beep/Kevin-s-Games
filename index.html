@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="./chess.css" />
     <link rel="stylesheet" href="./connect-four.css" />
     <link rel="stylesheet" href="./solitaire.css" />
+    <link rel="stylesheet" href="./gin-rummy.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -108,6 +109,10 @@
                 <path d="M33 19l1.8-5 1.8 5m-2.9-1.5h2.2" fill="none" stroke="#ab3443"/>
                 <path d="M42 38c-2-2-8-5.7-8-10.1 0-4.2 5.1-5.2 8-1.3 3-3.9 8-2.9 8 1.3 0 4.4-6 8.1-8 10.1z" fill="#ab3443" stroke="none"/></g></g>
           </svg>
+        </button>
+        <button id="chooseGinBtn" class="game-tile gin-shelf-tile" type="button">
+          <strong>Gin Rummy</strong><span id="ginShelfNote">Two players</span>
+          <img class="gin-mini" src="./icons/gin-shelf.svg" width="70" height="60" alt="" />
         </button>
         <div class="sound-toolbar"><label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label>
           <button id="signOutBtn" class="secondary-btn">Sign out</button></div>
@@ -564,6 +569,9 @@
     <script src="./chess-computer.js"></script>
     <script src="./connect-four-rules.js"></script>
     <script src="./connect-four-board.js"></script>
+    <script src="./playing-cards.js"></script>
+    <script src="./gin-rummy-rules.js"></script>
+    <script src="./gin-rummy-board.js"></script>
     <script src="./checkers.js"></script>
     <script src="./solitaire-rules.js"></script>
     <script src="./solitaire.js"></script>
