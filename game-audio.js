@@ -52,6 +52,7 @@ globalThis.GameAudio = (() => {
     // Two hard contacts, a light hollow disc, and a felt slide with a heavier wooden landing.
     dominoes: {length:.16, hits:[[0,1],[.033,.56]], modes:[[935,.31,.026],[2170,.24,.017],[3185,.14,.009]], brush:0},
     checkers: {length:.14, hits:[[.012,1]], modes:[[615,.28,.022],[1250,.17,.016],[1840,.08,.009]], brush:.06},
+    connectfour: {length:.18, hits:[[.005,1],[.052,.35]], modes:[[680,.32,.032],[1310,.18,.018],[2100,.09,.011]], brush:.035},
     chess: {length:.23, hits:[[.055,1]], modes:[[385,.38,.038],[770,.21,.025],[1430,.09,.013]], brush:.14},
   };
   function impact(kind) {

@@ -76,7 +76,7 @@ let currentDeviceResultId = null;
 let lastOfferedResult = null;
 let finishingResult = false;
 const seenDeviceResults = new Set();
-const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess"};
+const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four"};
 let shelfOnlineTables = {}, shelfUnavailable = false, shelfListKey = null;
 let nextTurnOffer = null;
 
@@ -534,7 +534,7 @@ function shelfTurnRows(onlineTables=shelfOnlineTables) {
         updated:saved.savedAt},saved.tableId||saved.onlineRoomCode||key);
     }
   }
-  for(const kind of ["checkers","chess"]) {
+  for(const kind of Object.keys(shelfGameNames).filter(k=>k!=="dominoes")) {
     for(const {table,mode} of globalThis.CheckersUI?.savedShelfTables(boardOptions(kind))||[])add(kind,mode,table.id,table);
   }
   return [...games.values()].filter(({t})=>isShelfTurn(t,now)).map(({key,kind,mode,id,t})=>({
@@ -3207,7 +3207,7 @@ els.stayAtTable.addEventListener("click",dismissNextTurn);
 els.switchTable.addEventListener("click",switchToNextTurn);
 els.nextTurnDialog.addEventListener("cancel",event=>{event.preventDefault();dismissNextTurn();});
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
-for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"]])
+for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"]])
   document.querySelector(selector)?.addEventListener("click",()=>chooseBoardGame(kind));
 els.myTurnShelf.addEventListener("toggle",()=>{
   if(els.myTurnShelf.open && shelfVisible()){renderMyTurns();if(club?.user)club.refresh();}
