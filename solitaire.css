@@ -41,7 +41,9 @@
 .sol-slot { display:grid; place-items:center; background:#174c41; border:1px dashed #8cb19e; color:#a8cbaf; }
 .sol-slot .sol-empty-suit { font:400 2rem/1 Georgia,serif; opacity:.8; }
 .sol-slot small { position:absolute; bottom:7%; font:650 .76rem/1.1 system-ui,sans-serif; }
-.sol-card { overflow:hidden; background:var(--cream); color:#20342f; box-shadow:0 2px 3px #063c3266; touch-action:none; }
+/* A card's corners and pips must paint with its paper, below the next card. */
+.sol-card { isolation:isolate; overflow:hidden; background:var(--cream,#fffdf6); color:#20342f; box-shadow:0 2px 3px #063c3266; touch-action:none; }
+.sol-card:disabled { opacity:1; }
 .sol-card[data-from]:enabled { cursor:grab; }
 .sol-card[data-from] > * { pointer-events:none; }
 .sol-dragging,.sol-dragging .sol-card[data-from]:enabled { cursor:grabbing; }
@@ -79,7 +81,7 @@
 .sol-waste > * { width:calc((100% - var(--gap))/2); flex:none; }
 .sol-waste > :not(:first-child) { margin-left:calc((var(--gap) - 100%)/2 + 20%); }
 .sol-waste .sol-preview { pointer-events:none; }
-.sol-board button:focus-visible,.sol-table button:focus-visible { outline:3px solid var(--accent); outline-offset:1px; z-index:1; }
+.sol-table button:focus-visible { outline:3px solid var(--accent); outline-offset:1px; }
 .sol-board .sol-selected,.sol-board .sol-hint-card { outline:3px solid var(--accent); outline-offset:-3px; }
 .sol-legal .sol-slot,.sol-legal > .sol-layer:last-child > .sol-card,.sol-legal[data-kind="foundation"] > .sol-card {
   box-shadow:inset 0 0 0 2px #f3d181,0 0 0 1px #e6c573; }
@@ -87,7 +89,7 @@
 .sol-hint-target .sol-slot,.sol-hint-target > .sol-layer:last-child > .sol-card,.sol-hint-target > .sol-card { outline:3px dashed var(--accent); outline-offset:-3px; }
 .sol-ghost { position:fixed; top:0; left:0; z-index:5000; min-height:0; background:transparent; pointer-events:none;
   will-change:transform; filter:drop-shadow(1px 5px 4px #123a3659); }
-.sol-ghost .sol-card { position:absolute; pointer-events:none; }
+.sol-ghost .sol-card,.sol-ghost canvas { position:absolute; pointer-events:none; }
 @media (prefers-reduced-motion:no-preference) { .sol-ghost .sol-card { transform:scale(1.025); } }
 .sol-under-card { position:absolute; z-index:-1; pointer-events:none; }
 .sol-board .sol-lifted,.sol-board .sol-arriving { opacity:0 !important; }
