@@ -152,12 +152,15 @@
   width:3.5rem; margin:0; pointer-events:none; will-change:transform;
   box-shadow:0 0 0 2px #ffdd86,0 7px 12px #10372d70;
 }
-.gin-play .sol-card,.gin-drag-ghost { container-type:inline-size; }
-:is(.gin-play,.gin-drag-ghost) .sol-corner { font-size:clamp(.7rem,29cqi,1.45rem); }
-:is(.gin-play,.gin-drag-ghost) .sol-pips { font-size:clamp(.47rem,21cqi,1.1rem); }
-:is(.gin-play,.gin-drag-ghost) .sol-medal { font-size:clamp(.9rem,39cqi,2rem); }
-:is(.gin-play,.gin-drag-ghost) .sol-medal small { font-size:clamp(.45rem,15cqi,.78rem); }
-.gin-play .sol-backmark i { font-size:clamp(.3rem,15cqi,.8rem); }
+:is(.gin-play,.gin-flight-layer) .sol-card,.gin-drag-ghost { container-type:inline-size; }
+:is(.gin-play,.gin-drag-ghost,.gin-flight-layer) .sol-corner { font-size:clamp(.7rem,29cqi,1.45rem); }
+:is(.gin-play,.gin-drag-ghost,.gin-flight-layer) .sol-pips { font-size:clamp(.47rem,21cqi,1.1rem); }
+:is(.gin-play,.gin-drag-ghost,.gin-flight-layer) .sol-medal { font-size:clamp(.9rem,39cqi,2rem); }
+:is(.gin-play,.gin-drag-ghost,.gin-flight-layer) .sol-medal small { font-size:clamp(.45rem,15cqi,.78rem); }
+:is(.gin-play,.gin-flight-layer) .sol-backmark i { font-size:clamp(.3rem,15cqi,.8rem); }
+.gin-flight { visibility:hidden; transform-origin:top left; }
+.gin-underlay { position:absolute; }
+.gin-in-flight { opacity:0 !important; }
 
 .gin-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
 .gin-actions button {
