@@ -11,7 +11,9 @@ globalThis.SolitaireUI = (() => {
   const pips = {2:[[mid,top],[mid,low]],3:[[mid,top],[mid,mid],[mid,low]],4:four,5:[...four,[mid,mid]],
     6:six,7:[...six,[mid,30]],8:[...six,[mid,30],[mid,70]],9:[...eight,[mid,mid]],10:[...eight,[mid,23],[mid,77]]};
   const memory = new Map();
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let cfg = null, game = null, selected = null, hintTarget = null, legal = null, selectionCache = null, gesture = null, ignoreClick = false;
+  let motion = null;
   const key = c => "kevins-games-solitaire:v1:"+c.scope+":"+encodeURIComponent(c.name.toLowerCase());
   const fresh = initial => ({v:1,initial,state:initial,count:0,undo:[]});
   const name = id => fullRank[id%13]+" of "+suits[Math.floor(id/13)];
@@ -48,11 +50,12 @@ globalThis.SolitaireUI = (() => {
     game=saved || fresh(R.deal(1)); selected=hintTarget=legal=null; ignoreClick=false;
     table.classList.remove("hidden"); el("solSaveError").hidden=true;
     if (!saved || memory.has(key(c))) save();
-    render(); announce(""); el("solBack").focus({preventScroll:true});
+    render(); if (!saved) animateChange(null,"deal");
+    announce(""); el("solBack").focus({preventScroll:true});
   }
   function hide() {
     if (!cfg) return;
-    stopGesture(); if (dialog.open) dialog.close();
+    stopGesture(); stopMotion(); if (dialog.open) dialog.close();
     globalThis.GameAudio?.stop();
     cfg=game=selected=hintTarget=legal=selectionCache=null; ignoreClick=false;
     table.classList.add("hidden"); el("solRail").replaceChildren(); el("solColumns").replaceChildren();
@@ -75,7 +78,7 @@ globalThis.SolitaireUI = (() => {
     const rank=id%13, suit=Math.floor(id/13), sign=signs[suit], r=ranks[rank];
     const n=node(source?"button":"span","sol-card"+(suit%2?" sol-red":""));
     if (source) {
-      n.type="button"; n.dataset.card=id; n.dataset.from=source.kind;
+      n.type="button"; n.draggable=true; n.dataset.card=id; n.dataset.from=source.kind;
       if (source.pile!==undefined) n.dataset.pile=source.pile;
       if (source.index!==undefined) n.dataset.index=source.index;
       n.setAttribute("aria-label",label || name(id)); n.setAttribute("aria-pressed","false");
@@ -104,7 +107,7 @@ globalThis.SolitaireUI = (() => {
     if (index!==undefined) p.dataset.pile=index;
     return p;
   }
-  function render(landed) {
+  function render() {
     const s=game.state, rail=el("solRail"), columns=el("solColumns");
     const focus=board.contains(document.activeElement)?document.activeElement:null;
     const oldCard=focus?.dataset.card, oldPile=focus?.closest(".sol-pile")?.dataset;
@@ -144,12 +147,93 @@ globalThis.SolitaireUI = (() => {
     if (won) board.querySelectorAll("button").forEach(b=>{b.disabled=true;});
     if (won) el("solResultDetail").textContent="All 52 cards home in "+game.count+" moves.";
     paintSelection();
-    if (landed!==undefined) board.querySelector('[data-card="'+landed+'"]')?.classList.add("sol-just-moved");
     if (focus) {
       const p=oldPile?.pile!==undefined?pileAt(oldPile.kind,oldPile.pile):board.querySelector('.sol-pile[data-kind="'+oldPile?.kind+'"]');
       const next=(oldCard!==undefined?board.querySelector('[data-card="'+oldCard+'"]'):null) || p?.querySelector("button:last-of-type") || draw;
       if (!next.disabled) next.focus({preventScroll:true});
     }
+  }
+
+  function canAnimate() {
+    return !document.hidden && !reducedMotion?.matches && typeof board.animate==="function";
+  }
+  // Measure in board coordinates so a flight stays with the piles when the page scrolls.
+  function measureCards() {
+    const s=game.state, origin=board.getBoundingClientRect(), cards=new Map();
+    const spot=(element,up,stock=false)=>{
+      const r=element.getBoundingClientRect();
+      return {x:r.left-origin.left,y:r.top-origin.top,w:r.width,h:r.height,up,element,stock};
+    };
+    const stock=spot(board.querySelector("[data-draw]"),false,true);
+    for (const id of s.stock) cards.set(id,stock);
+    const waste=s.waste.slice(-s.draw);
+    board.querySelectorAll(".sol-waste > .sol-card").forEach((n,i)=>cards.set(waste[i],spot(n,true)));
+    s.foundations.forEach((pile,i)=>{
+      if (pile.length) cards.set(pile.at(-1),spot(pileAt("foundation",i).firstElementChild,true));
+    });
+    s.tableau.forEach(({cards:ids,hidden},i)=>{
+      const layers=pileAt("tableau",i).children;
+      ids.forEach((id,j)=>cards.set(id,spot(layers[j].firstElementChild,j>=hidden)));
+    });
+    return {cards,stock,origin};
+  }
+  function stopMotion() {
+    if (!motion) return;
+    const run=motion; motion=null;
+    for (const a of run.animations) a.cancel();
+    for (const card of run.masked) card.classList.remove("sol-arriving");
+    run.layer.remove();
+  }
+  function startPositions(held) {
+    stopMotion(); if (!canAnimate()) return null;
+    const before=measureCards();
+    if (held) before.held=new Set(held.parts.map(p=>p.id));
+    if (held) for (const part of held.parts) {
+      const start=before.cards.get(part.id);
+      before.cards.set(part.id,{...start,x:held.x-held.dx+part.x-before.origin.left,y:held.y-held.dy+part.y-before.origin.top});
+    }
+    return before;
+  }
+  function animateChange(before,kind) {
+    if ((!before && kind!=="deal") || !canAnimate()) return 0;
+    const after=measureCards(), changes=[];
+    if (kind==="deal") {
+      // A real Klondike deal proceeds across a row before moving down to the next.
+      for (let row=0;row<7;row++) for (const pile of game.state.tableau) {
+        const id=pile.cards[row]; if (id!==undefined) changes.push({id,a:after.stock,b:after.cards.get(id)});
+      }
+    } else for (const [id,b] of after.cards) {
+      const a=before.cards.get(id);
+      if (a && (before.held?.has(id) || a.up!==b.up || Math.abs(a.x-b.x)+Math.abs(a.y-b.y)>.6)) changes.push({id,a,b});
+    }
+    if (!changes.length) return 0;
+    const layer=node("div","sol-flight-layer"); layer.inert=true; layer.setAttribute("aria-hidden","true");
+    const run=motion={layer,masked:[],animations:[]}; board.append(layer);
+    let total=0, stockOrder=0;
+    try {
+      changes.forEach(({id,a,b},i)=>{
+        const dx=a.x-b.x,dy=a.y-b.y,dist=Math.hypot(dx,dy),flip=a.up!==b.up;
+        const held=before?.held?.has(id);
+        const duration=kind==="deal"?210:kind==="drop"||kind==="return"?Math.min(250,130+dist*.25):Math.min(320,205+dist*.18);
+        const delay=kind==="deal"?i*11:(a.stock||b.stock)?32*stockOrder++:flip&&dist<2?55:0;
+        const flight=node("div","sol-flight"); flight.dataset.card=id;
+        Object.assign(flight.style,{left:b.x+"px",top:b.y+"px",width:b.w+"px",height:b.h+"px",zIndex:!held&&dist<2?"0":"1"});
+        if (flip) {
+          const turn=node("span","sol-turn"),face=cardFace(id,null),back=backCard("span");
+          back.classList.add("sol-reverse");turn.append(face,back);flight.append(turn);
+          run.animations.push(turn.animate([{transform:"rotateY("+(a.up?0:180)+"deg)"},{transform:"rotateY("+(b.up?0:180)+"deg)"}],
+            {duration,delay,fill:"both",easing:"ease-in-out"}));
+        } else flight.append(b.up?cardFace(id,null):backCard("span"));
+        if (!b.stock) { b.element.classList.add("sol-arriving");run.masked.push(b.element); }
+        layer.append(flight);
+        run.animations.push(flight.animate([{transform:"translate3d("+dx+"px,"+dy+"px,0) scale("+(held?1.025:1)+")"},{transform:"translate3d(0,0,0) scale(1)"}],
+          {duration,delay,fill:"both",easing:"cubic-bezier(.22,.65,.3,1)"}));
+        total=Math.max(total,duration+delay);
+      });
+      const done=()=>{if(motion===run)stopMotion();};
+      Promise.all(run.animations.map(a=>a.finished)).then(done,done);
+    } catch { stopMotion(); return 0; }
+    return total;
   }
   function allMoves() { return legal || (legal=R.moves(game.state)); }
   function targets() {
@@ -171,28 +255,31 @@ globalThis.SolitaireUI = (() => {
     if (hintTarget?.kind==="stock") board.querySelector("[data-draw]").classList.add("sol-hint-card");
     else if (hintTarget) pileAt(hintTarget.kind,hintTarget.pile)?.classList.add("sol-hint-target");
   }
-  function commit(next,id,text) {
+  function commit(next,text,travel) {
+    const before=travel?travel.before:startPositions();
     game.undo.push(game.state); if (game.undo.length>undoLimit) game.undo.shift();
     game.state=next; game.count++; selected=hintTarget=legal=null;
-    save(); render(id); announce(text);
-    globalThis.GameAudio?.move("solitaire");
-    if (R.won(next)) globalThis.GameAudio?.win([cfg.name]);
+    save(); render(); announce(text);
+    const delay=animateChange(before,travel?"drop":"move");
+    globalThis.GameAudio?.move("solitaire",delay);
+    if (R.won(next)) globalThis.GameAudio?.win([cfg.name],{delay});
   }
-  function transfer(from,to) {
+  function transfer(from,to,travel) {
     if (!to) return false;
     const next=R.move(game.state,from,to);
     if (!next) return false;
-    const id=sourceId(from); commit(next,id,name(id)+" to "+destName(to)+"."); return true;
+    commit(next,name(sourceId(from))+" to "+destName(to)+".",travel); return true;
   }
   function drawStock() {
     const s=game.state, next=R.drawStock(s); if (!next) return;
     const id=next.waste.at(-1);
-    commit(next,id,s.stock.length?"Drew "+name(id)+".":"Waste returned to stock.");
+    commit(next,s.stock.length?"Drew "+name(id)+".":"Waste returned to stock.");
   }
   function undo() {
     if (!game?.undo.length) return;
-    stopGesture(); globalThis.GameAudio?.stop(); game.state=game.undo.pop(); game.count--;
-    selected=hintTarget=legal=null; save(); render(); announce("Last move undone.");
+    stopGesture(); const before=startPositions();
+    globalThis.GameAudio?.stop(); game.state=game.undo.pop(); game.count--;
+    selected=hintTarget=legal=null; save(); render(); animateChange(before,"undo"); announce("Last move undone.");
   }
   function choose(src) {
     hintTarget=null;
@@ -209,6 +296,7 @@ globalThis.SolitaireUI = (() => {
   }
   board.addEventListener("click",e=>{
     if (!game || R.won(game.state) || ignoreClick && e.detail!==0) return;
+    stopMotion();
     const p=e.target.closest(".sol-pile"); if(!p) return;
     if (p.dataset.kind==="stock") { drawStock(); return; }
     const src=sourceOn(e.target.closest("button")), to=destination(p);
@@ -219,6 +307,7 @@ globalThis.SolitaireUI = (() => {
   });
   function hint() {
     if (!game || R.won(game.state)) return;
+    stopMotion();
     const s=game.state;
     function weight(m) {
       if (m.from.kind==="foundation") return 0;
@@ -237,73 +326,177 @@ globalThis.SolitaireUI = (() => {
       hintTarget?(s.stock.length?"Draw from the stock.":"Recycle the waste to draw again."):"No useful move found. Try undoing a move or starting a new deal.");
   }
 
-  // Keep the entire column available for dropping, including the felt below the last card.
-  function targetAt(x,y) {
-    const hit=document.elementFromPoint(x,y);
-    if (hit && !board.contains(hit)) return null;
-    const direct=destination(hit?.closest(".sol-pile"));
-    if (direct) return direct;
-    const candidates=[];
-    for (const p of board.querySelectorAll(".sol-col,.sol-pile[data-kind=foundation]")) {
-      const r=p.getBoundingClientRect();
-      if (y<r.top-5 || y>r.bottom+8 || x<r.left-8 || x>r.right+8) continue;
-      candidates.push({to:destination(p),dist:Math.abs(x-(r.left+r.right)/2)});
+  function prepareDrag(card,e) {
+    const src=sourceOn(card);
+    if (!game || !src || card.disabled || dialog.open) return null;
+    stopMotion();
+    const r=card.getBoundingClientRect(),x=e.clientX,y=e.clientY;
+    return gesture={id:e.pointerId,src,card,x,y,startX:x,startY:y,dx:Math.max(0,Math.min(r.width,x-r.left)),dy:Math.max(0,Math.min(r.height,y-r.top)),w:r.width,h:r.height,
+      slop:e.pointerType==="mouse"?3:6,parts:[],hot:null,ghost:null,native:false};
+  }
+  function showUnderCard(g,head) {
+    const {kind,pile,index}=g.src, s=game.state;
+    let under;
+    if (kind==="tableau" && index===0) under=slot("K","",false);
+    if (kind==="foundation" || kind==="waste" && Math.min(s.draw,s.waste.length)===1) {
+      const prev=(kind==="foundation"?s.foundations[pile]:s.waste).at(-2);
+      under=prev===undefined?slot(kind==="foundation"?signs[pile]:"","",false):cardFace(prev,null);
     }
-    return candidates.sort((a,b)=>a.dist-b.dist).find(c=>targets().some(t=>same(t,c.to)))?.to || null;
+    if (!under) return;
+    const rect=board.getBoundingClientRect();
+    under.classList.add("sol-under-card");under.setAttribute("aria-hidden","true");under.inert=true;
+    Object.assign(under.style,{left:(head.left-rect.left)+"px",top:(head.top-rect.top)+"px",width:head.width+"px",height:head.height+"px"});
+    board.append(under);g.under=under;
+  }
+  function lift(g) {
+    selected=g.src; hintTarget=null; paintSelection(); ignoreClick=true;
+    g.landings=targets().map(to=>pileAt(to.kind,to.pile));
+    const ghost=node("div","sol-table sol-ghost"); ghost.setAttribute("aria-hidden","true"); ghost.inert=true;
+    const ids=g.src.kind==="tableau"?game.state.tableau[g.src.pile].cards.slice(g.src.index):[sourceId(g.src)];
+    const head=g.card.getBoundingClientRect();
+    showUnderCard(g,head);
+    for (const id of ids) {
+      const card=board.querySelector('[data-from][data-card="'+id+'"]'),r=card.getBoundingClientRect();
+      const x=r.left-head.left,y=r.top-head.top,copy=cardFace(id,null);
+      g.parts.push({id,card,x,y}); copy.style.top=y+"px";copy.style.left=x+"px";ghost.append(copy);
+      card.classList.add("sol-lifted");
+    }
+    ghost.style.width=g.w+"px";ghost.style.height=(g.h+g.parts.at(-1).y)+"px";
+    g.ghost=ghost; document.body.append(ghost);board.classList.add("sol-dragging");
+    aim(g,g.x,g.y);
+  }
+  // Prefer the pile under the pointer. At an edge, also consider the center of the lead card.
+  function targetAt(g,x,y) {
+    const hit=document.elementFromPoint(x,y);
+    if (!hit || !board.contains(hit)) return null;
+    const cx=x-g.dx+g.w/2,cy=y-g.dy+g.h/2,slack=Math.min(18,g.w*.26);
+    let best=null,nearest=Infinity;
+    for (const p of g.landings) {
+      const r=p.getBoundingClientRect();
+      const dx=Math.max(r.left-x,0,x-r.right),dy=Math.max(r.top-y,0,y-r.bottom);
+      if (!dx && !dy) return p;
+      const centered=cx>=r.left && cx<=r.right && cy>=r.top && cy<=r.bottom;
+      if (dx>(centered?g.w*.48:slack) || dy>(centered?g.h*.48:slack)) continue;
+      const d=Math.hypot(dx,dy); if (d<nearest) { best=p;nearest=d; }
+    }
+    return best;
+  }
+  function aim(g,x,y) {
+    g.x=x;g.y=y;
+    g.ghost.style.transform="translate3d("+(x-g.dx)+"px,"+(y-g.dy)+"px,0)";
+    const hot=targetAt(g,x,y);
+    if (hot!==g.hot) { g.hot?.classList.remove("sol-hover");hot?.classList.add("sol-hover");g.hot=hot; }
   }
   function stopGesture() {
     const g=gesture; gesture=null;
-    if (g) { g.ghost?.remove(); if (board.hasPointerCapture?.(g.id)) board.releasePointerCapture(g.id); }
-    board.querySelector(".sol-hover")?.classList.remove("sol-hover");
+    if (!g) return;
+    if (g.scrollFrame) cancelAnimationFrame(g.scrollFrame);
+    g.ghost?.remove();g.under?.remove();g.hot?.classList.remove("sol-hover");board.classList.remove("sol-dragging");
+    for (const part of g.parts) part.card.classList.remove("sol-lifted");
+    g.card.draggable=true;
+    if (g.id!=null && g.card.hasPointerCapture?.(g.id)) g.card.releasePointerCapture(g.id);
   }
+  function cancelDrag() {
+    if (!gesture) return;
+    const lifted=!!gesture.ghost; stopGesture();
+    if (lifted) { selected=hintTarget=null; paintSelection(); }
+  }
+  function edgeScroll(g) {
+    g.scrollFrame=0;
+    if (g!==gesture || !g.ghost || g.native) return;
+    const band=Math.min(50,innerHeight/8),y=g.y,scroller=document.scrollingElement;
+    if (!scroller || y<0 || y>innerHeight) return;
+    const speed=y<band?-Math.ceil((band-y)/5):y>innerHeight-band?Math.ceil((y-innerHeight+band)/5):0;
+    if (!speed || (speed<0?scroller.scrollTop<=0:scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-1)) return;
+    scroller.scrollTop+=speed; aim(g,g.x,y);
+    g.scrollFrame=requestAnimationFrame(()=>edgeScroll(g));
+  }
+  function releaseDrag(g,x,y) {
+    aim(g,x,y); const to=destination(g.hot),before=startPositions(g);
+    stopGesture(); ignoreClick=true;
+    if (!transfer(g.src,to,{before})) showReturn(before);
+  }
+  function showReturn(before) {
+    selected=hintTarget=null; paintSelection(); animateChange(before,"return"); announce("Card returned to its pile.");
+  }
+  window.addEventListener("pointerdown",e=>{
+    if (gesture && gesture.id!==e.pointerId) cancelDrag();
+    ignoreClick=false;
+  },true);
   board.addEventListener("pointerdown",e=>{
-    if (!game || R.won(game.state) || e.button!==0 || !e.isPrimary) return;
-    stopGesture(); ignoreClick=false;
-    const card=e.target.closest("[data-from]"), src=sourceOn(card);
-    if (!src) return;
-    const r=card.getBoundingClientRect();
-    gesture={id:e.pointerId,src,card,x:e.clientX,y:e.clientY,dx:e.clientX-r.left,dy:e.clientY-r.top,width:r.width};
+    if (e.button!==0 || e.isPrimary===false || gesture) return;
+    stopMotion();
+    const g=prepareDrag(e.target.closest("[data-from]"),e);
+    if (!g) return;
+    // Keep touch capture on the original card for the whole gesture. Transferring it
+    // mid-drag makes Safari dispatch a bubbling lostpointercapture from the old owner.
+    g.card.draggable=false;
+    try { g.card.setPointerCapture(g.id); } catch { /* Window events can still complete the drag. */ }
   });
-  window.addEventListener("pointermove",e=>{
-    const g=gesture; if (!g || g.id!==e.pointerId) return;
+  function track(e,up) {
+    const g=gesture;if (!g || g.native || g.id!==e.pointerId) return;
+    if (!up && e.pointerType==="mouse" && !e.buttons) {cancelDrag();return;}
     if (!g.ghost) {
-      if (Math.hypot(e.clientX-g.x,e.clientY-g.y)<7) return;
-      selected=g.src; hintTarget=null; paintSelection();
-      const ghost=node("div","sol-table sol-ghost"); ghost.setAttribute("aria-hidden","true"); ghost.inert=true;
-      // Use spans, not cloned buttons, so the drag image never becomes a second control.
-      const ids=g.src.kind==="tableau"?game.state.tableau[g.src.pile].cards.slice(g.src.index):[sourceId(g.src)];
-      const step=parseFloat(getComputedStyle(table).getPropertyValue("--shown-step"));
-      ids.forEach((id,i)=>{const card=cardFace(id,null); card.style.top=(i*step)+"px"; ghost.append(card);});
-      ghost.style.width=g.width+"px"; document.body.append(ghost); g.ghost=ghost;
-      try { board.setPointerCapture(e.pointerId); } catch { /* Pointer already released. */ }
+      if (Math.hypot(e.clientX-g.startX,e.clientY-g.startY)<g.slop) {if(up)stopGesture();return;}
+      lift(g);
     }
-    e.preventDefault(); g.ghost.style.left=(e.clientX-g.dx)+"px"; g.ghost.style.top=(e.clientY-g.dy)+"px";
-    const to=targetAt(e.clientX,e.clientY); board.querySelector(".sol-hover")?.classList.remove("sol-hover");
-    if (to && targets().some(t=>same(t,to))) pileAt(to.kind,to.pile)?.classList.add("sol-hover");
-  },{passive:false});
-  window.addEventListener("pointerup",e=>{
-    const g=gesture; if (!g || g.id!==e.pointerId) return;
-    if (!g.ghost) { stopGesture(); return; }
-    const to=targetAt(e.clientX,e.clientY); ignoreClick=true; stopGesture();
-    if (!transfer(g.src,to)) { selected=hintTarget=null; paintSelection(); announce("Card returned to its pile."); }
+    if (e.cancelable) e.preventDefault();
+    if (up) releaseDrag(g,e.clientX,e.clientY);
+    else {
+      aim(g,e.clientX,e.clientY);
+      if (!g.scrollFrame && e.pointerType!=="mouse") edgeScroll(g);
+    }
+  }
+  window.addEventListener("pointermove",e=>track(e,false),{passive:false});
+  window.addEventListener("pointerup",e=>track(e,true));
+  window.addEventListener("pointercancel",e=>{if (gesture && !gesture.native && gesture.id===e.pointerId) cancelDrag();});
+  board.addEventListener("lostpointercapture",e=>{
+    const g=gesture;
+    if (g && !g.native && g.id===e.pointerId && e.target===g.card && !g.card.hasPointerCapture?.(g.id)) cancelDrag();
   });
-  const cancel=e=>{ if (gesture && (e.pointerId===undefined || e.pointerId===gesture.id)) {
-    stopGesture(); selected=hintTarget=null; paintSelection();
-  }};
-  window.addEventListener("pointercancel",cancel); board.addEventListener("lostpointercapture",cancel);
-  window.addEventListener("blur",cancel);
+  // Desktop drag services can start HTML drag-and-drop without a pointer stream.
+  board.addEventListener("dragstart",e=>{
+    const card=e.target.closest("[data-from]");
+    if (!card || !e.dataTransfer || gesture && gesture.card!==card) {e.preventDefault();return;}
+    const g=gesture || prepareDrag(card,e);
+    if (!g) {e.preventDefault();return;}
+    g.native=true; if (!g.ghost) lift(g);
+    e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("application/x-kevins-games-card",card.dataset.card);
+    e.dataTransfer.setDragImage?.(g.ghost,g.dx,g.dy);
+    requestAnimationFrame(()=>{if (gesture===g && g.native) g.ghost.hidden=true;});
+  });
+  window.addEventListener("dragover",e=>{
+    const g=gesture;if (!g?.native) return;
+    aim(g,e.clientX,e.clientY);
+    if (board.contains(e.target)) {e.preventDefault();e.dataTransfer.dropEffect=g.hot?"move":"none";}
+  });
+  window.addEventListener("drop",e=>{
+    const g=gesture;if (!g?.native) return;
+    e.preventDefault();releaseDrag(g,e.clientX,e.clientY);
+  });
+  board.addEventListener("dragend",()=>{
+    if (gesture?.native) { const before=startPositions(gesture);stopGesture();ignoreClick=true;showReturn(before); }
+  });
+  board.addEventListener("click",e=>{
+    if(ignoreClick && e.detail>0){ignoreClick=false;e.preventDefault();e.stopImmediatePropagation();}
+  },true);
   board.addEventListener("contextmenu",e=>{if (e.target.closest("[data-from]")) e.preventDefault();});
+  const interrupt=()=>{cancelDrag();stopMotion();};
+  window.addEventListener("blur",interrupt);window.addEventListener("pagehide",interrupt);
+  window.addEventListener("resize",interrupt);
+  document.addEventListener("visibilitychange",()=>{if (document.hidden) interrupt();});
+  reducedMotion?.addEventListener?.("change",()=>{if(reducedMotion.matches)stopMotion();});
 
   function newDeal() {
     if (!game || dialog.open) return;
-    stopGesture(); dialog.querySelector('input[value="'+game.state.draw+'"]').checked=true;
+    interrupt(); dialog.querySelector('input[value="'+game.state.draw+'"]').checked=true;
     el("solRestart").hidden=!game.count; dialog.showModal();
   }
   function replaceHand(restart) {
     if (!game) return;
     const draw=Number(dialog.querySelector("input:checked").value);
     game=fresh(restart?game.initial:R.deal(draw)); selected=hintTarget=legal=null;
-    dialog.close(); globalThis.GameAudio?.stop(); save(); render(); announce(restart?"Original deal restored.":"New hand dealt.");
+    dialog.close(); globalThis.GameAudio?.stop(); save(); render(); animateChange(null,"deal"); announce(restart?"Original deal restored.":"New hand dealt.");
   }
   el("solBack").addEventListener("click",()=>{ if (cfg) { cfg.back(); el("chooseSolitaireBtn").focus({preventScroll:true}); } });
   el("solUndo").addEventListener("click",undo); el("solHint").addEventListener("click",hint);
@@ -314,13 +507,13 @@ globalThis.SolitaireUI = (() => {
   table.addEventListener("keydown",e=>{
     if (!game || dialog.open) return;
     if ((e.ctrlKey||e.metaKey) && !e.shiftKey && e.key.toLowerCase()==="z") { e.preventDefault(); undo(); }
-    else if (e.key==="Escape") { stopGesture(); selected=hintTarget=null; paintSelection(); announce(""); }
+    else if (e.key==="Escape") { interrupt(); selected=hintTarget=null; paintSelection(); announce(""); }
   });
   window.addEventListener("storage",e=>{
     if (!cfg || (e.key!==key(cfg) && e.key!==null)) return;
     const saved=load(cfg);
     if (!saved) { cfg.back(); return; }
-    stopGesture(); if (dialog.open) dialog.close(); game=saved; selected=hintTarget=legal=null;
+    interrupt(); if (dialog.open) dialog.close(); game=saved; selected=hintTarget=legal=null;
     render(); announce("Hand updated from another tab.");
   });
   return {open,hide,shelf};
