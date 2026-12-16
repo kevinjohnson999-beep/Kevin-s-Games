@@ -457,13 +457,14 @@ globalThis.SolitaireUI = (() => {
   // Desktop drag services can start HTML drag-and-drop without a pointer stream.
   board.addEventListener("dragstart",e=>{
     const card=e.target.closest("[data-from]");
-    if (!card || !e.dataTransfer || gesture && gesture.card!==card) {e.preventDefault();return;}
+    if (!card || !e.dataTransfer?.setDragImage || gesture && gesture.card!==card) {e.preventDefault();return;}
     const g=gesture || prepareDrag(card,e);
     if (!g) {e.preventDefault();return;}
     g.native=true; if (!g.ghost) lift(g);
     e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("application/x-kevins-games-card",card.dataset.card);
-    e.dataTransfer.setDragImage?.(g.ghost,g.dx,g.dy);
-    requestAnimationFrame(()=>{if (gesture===g && g.native) g.ghost.hidden=true;});
+    // The OS dims native drag images. Draw the same solid stack used for touch instead.
+    const blank=document.createElement("canvas");blank.width=blank.height=1;
+    g.ghost.append(blank);e.dataTransfer.setDragImage(blank,0,0);
   });
   window.addEventListener("dragover",e=>{
     const g=gesture;if (!g?.native) return;
