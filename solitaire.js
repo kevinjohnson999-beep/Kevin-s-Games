@@ -83,11 +83,10 @@ globalThis.SolitaireUI = (() => {
       if (source.index!==undefined) n.dataset.index=source.index;
       n.setAttribute("aria-label",label || name(id)); n.setAttribute("aria-pressed","false");
     } else { n.classList.add("sol-preview"); n.setAttribute("aria-hidden","true"); }
-    const corner=r+"<i>"+sign+"</i>";
     const center=pips[rank+1] ? '<span class="sol-pips">'+pips[rank+1].map(([x,y])=>
       '<i'+(y>50?' class="sol-invert"':'')+' style="left:'+x+'%;top:'+y+'%">'+sign+'</i>').join("")+"</span>" :
       '<span class="sol-medal'+(rank?" court":"")+'"><b>'+(rank?r:sign)+"</b>"+(rank?"<small>"+sign+"</small>":"")+"</span>";
-    n.innerHTML='<span aria-hidden="true"><span class="sol-corner">'+corner+"</span>"+center+'<span class="sol-corner mirrored">'+corner+"</span></span>";
+    n.innerHTML='<span aria-hidden="true"><span class="sol-corner">'+r+"</span>"+center+'<span class="sol-corner mirrored">'+r+"</span></span>";
     return n;
   }
   function backCard(tag) {
