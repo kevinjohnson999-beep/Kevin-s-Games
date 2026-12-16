@@ -49,8 +49,7 @@
 .sol-dragging,.sol-dragging .sol-card[data-from]:enabled { cursor:grabbing; }
 .sol-col.sol-hover { background:#ecf6cd15; border-radius:4px; }
 .sol-card.sol-red { color:#ad3045; }
-.sol-corner { position:absolute; z-index:1; top:4%; left:6%; display:flex; align-items:baseline; gap:2px; font:700 1.25rem/1 Georgia,serif; }
-.sol-corner i { font-size:.77em; font-style:normal; }
+.sol-corner { position:absolute; z-index:1; top:4%; left:6%; font:700 1.25rem/1 Georgia,serif; }
 .sol-corner.mirrored { top:auto; left:auto; right:6%; bottom:4%; transform:rotate(180deg); }
 .sol-pips { position:absolute; inset:22% 19%; font:normal 1.18rem/1 Georgia,serif; }
 .sol-pips i { position:absolute; font-style:normal; transform:translate(-50%,-50%); }
@@ -124,14 +123,13 @@
   .sol-actions button { padding-inline:7px; gap:4px; font-size:.86rem; }
   .sol-actions svg { width:16px; height:16px; }
   .sol-card,.sol-slot { border-radius:4px; }
-  .sol-corner { font-size:1.03rem; gap:1px; }
+  .sol-corner { font-size:1.03rem; }
   .sol-pips { font-size:.74rem; }
   .sol-medal { font-size:1.3rem; }
   .sol-medal small { font-size:.58rem; bottom:4%; }
   .sol-slot .sol-empty-suit,.sol-recycle { font-size:1.55rem; }
   .sol-columns { margin-top:13px; padding-top:13px; }
   .sol-backmark i { font-size:.6rem; }
-  .sol-waste .sol-preview .sol-corner { flex-direction:column; gap:0; }
 }
 @media (max-width:370px) {
   .sol-table { --gap:3px; }
