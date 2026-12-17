@@ -6,7 +6,7 @@ globalThis.CheckersUI=(()=>{
   const viewedGinOpenings=new Set();
   let cfg=null,match=null,pick=[],remote=[],pending=[],timer=null,epoch=0,read=0,busy=false,listKey="",prompt="";
   let motion=null,drag=null,swallowClick=false;
-  let isChess=false,isFour=false,isGin=false,isBackgammon=false,isR500=false,R=CheckersRules,title="Checkers",flipped=false,promotion=null,choicesByMove={};
+  let isChess=false,isFour=false,isGin=false,isBackgammon=false,isR500=false,isMidnight=false,R=CheckersRules,title="Checkers",flipped=false,promotion=null,choicesByMove={};
   const games={
     checkers:{rules:()=>CheckersRules,note:"ckShelfNote",title:"Checkers"},
     chess:{rules:()=>ChessRules,note:"chShelfNote",title:"Chess"},
@@ -14,8 +14,10 @@ globalThis.CheckersUI=(()=>{
     ginrummy:{rules:()=>GinRummyRules,note:"ginShelfNote",title:"Gin Rummy"},
     backgammon:{rules:()=>BackgammonRules,note:"bgShelfNote",title:"Backgammon"},
     rummy500:{rules:()=>Rummy500Rules,note:"r500ShelfNote",title:"Rummy 500",seats:"2 to 4 players"},
+    midnight:{rules:()=>MidnightRules,note:"midnightShelfNote",title:"1-4-24",seats:"2 to 4 players"},
   };
   const rulesFor=kind=>games[kind].rules();
+  const multiSeat=()=>isR500||isMidnight;
   const pieceNames={p:"pawn",n:"knight",b:"bishop",r:"rook",q:"queen",k:"king"};
   const computerTurn=m=>m?.mode==="cpu"&&m.game.started&&m.game.current!==m.table.seat;
   const natural=()=>isChess?(match.table.seat===0)!==flipped:match.table.seat===1;
@@ -65,6 +67,7 @@ globalThis.CheckersUI=(()=>{
     if(isGin)GinRummyBoard.reset();
     if(isBackgammon)BackgammonBoard.reset();
     if(isR500)Rummy500Board.reset();
+    if(isMidnight)MidnightBoard.reset();
     clearTimeout(timer);timer=null;epoch++;read++;busy=false;pick=[];match=null;listKey="";
     if(dialog.open)dialog.close();
     hub.classList.add("hidden");table.classList.add("hidden");
@@ -121,13 +124,15 @@ globalThis.CheckersUI=(()=>{
   }
   function open(options,selection=null){
     hide();cfg=options;isChess=options.kind==="chess";isFour=options.kind==="connectfour";isGin=options.kind==="ginrummy";isBackgammon=options.kind==="backgammon";
-    isR500=options.kind==="rummy500";
+    isR500=options.kind==="rummy500";isMidnight=options.kind==="midnight";
     R=rulesFor(options.kind);title=games[options.kind].title;
     el("ckHubName").textContent=el("ckTableName").textContent=title;
     hub.setAttribute("aria-label",title+" open games");table.setAttribute("aria-label",title+" table");board.setAttribute("aria-label",title+" board");
     table.classList.toggle("chess-table",isChess);table.classList.toggle("four-table",isFour);table.classList.toggle("gin-table",isGin);
     table.classList.toggle("bg-table",isBackgammon);el("chFlip").hidden=!isChess;
     table.classList.toggle("r500-table",isR500);
+    table.classList.toggle("midnight-table",isMidnight);
+    const mr=el("midnightRules");if(mr){mr.hidden=!isMidnight;mr.open=false;}
     const rr=el("r500Rules");if(rr){rr.hidden=!isR500;rr.open=false;}
     const bgRules=el("bgRules");if(bgRules){bgRules.hidden=!isBackgammon;bgRules.open=false;}
     showHub();
@@ -158,7 +163,7 @@ globalThis.CheckersUI=(()=>{
   }
   const opponents=t=>t.players.filter((_,i)=>i!==t.seat).map(p=>p.name);
   const opponent=t=>opponents(t).join(", ");
-  const summary=m=>m.mode==="cpu"?"Computer · This device":m.mode==="shared"?"Two players · This device":"Online match";
+  const summary=(mode,count)=>mode==="cpu"?"Computer · This device":mode==="shared"?(count===2?"Two":count)+" players · This device":"Online match";
   function listRow(t,mode,review=false) {
     if(t.status==="pending"){
       const row=node("div",null,"invite-row");
@@ -178,7 +183,7 @@ globalThis.CheckersUI=(()=>{
     const b=button("",()=>action(n=>openTable(t.id,mode,n)),"open-game"+(mine&&!review?" my-turn":""));
     const turn=review?"View result":t.roundPending?"Hand recap":mode==="shared"?t.players[t.current].name+"'s turn":mine?"Your turn":"Their turn";
     const due=!review&&t.turnDeadline?" · Due "+date.format(t.turnDeadline):"";
-    b.append(node("strong",opponent(t)),node("small",turn,"turn-label"),node("span",summary({mode})+due));return b;
+    b.append(node("strong",opponent(t)),node("small",turn,"turn-label"),node("span",summary(mode,t.players.length)+due));return b;
   }
   function paintList() {
     const local=locals(),rows=[...pending.map(t=>[t,"online",true]),...local.filter(m=>m.table.resultPending).map(m=>[m.table,m.mode,true]),
@@ -270,7 +275,7 @@ globalThis.CheckersUI=(()=>{
     if(swallowClick&&e.detail>0){swallowClick=false;e.preventDefault();e.stopImmediatePropagation();}
   },true);
   board.addEventListener("dragstart",e=>{
-    if(isBackgammon||isR500)return;
+    if(isBackgammon||isR500||isMidnight)return;
     const cell=e.target.closest(".ck-square"),d=drag||startDrag(cell,e,null);
     if(!d||d.released||d.cell!==cell||!cell.draggable||!e.dataTransfer){e.preventDefault();return;}
     d.native=true;lift(d);aim(d,e);
@@ -360,12 +365,13 @@ globalThis.CheckersUI=(()=>{
     const ginMoves=delta===1||pair?moves.slice(-delta):[];
     const finished=sameTable&&match.game.started&&!result.game.started;
     const partial=pick.length>1?pick:[];
-    const canAnimate=!isGin&&!isBackgammon&&!isR500&&!motion&&single&&(isFour||follows(last.path,partial));
-    const recentCount=(isBackgammon||isR500)&&sameTable?moves.length-match.game.moves.length:0;
-    const bgMoves=recentCount>0&&recentCount<=5?moves.slice(-recentCount):[];
+    const standalone=isBackgammon||isR500||isMidnight;
+    const canAnimate=!isGin&&!standalone&&!motion&&single&&(isFour||follows(last.path,partial));
+    const recentCount=standalone&&sameTable?moves.length-match.game.moves.length:0;
+    const recentMoves=recentCount>0&&recentCount<=(isMidnight?7:5)?moves.slice(-recentCount):[];
     stopMotion();match=result;pick=[];
     // Local multi-jumps already showed the chosen prefix. Remote moves arrive as entire paths.
-    if(isBackgammon||isR500)paintBoard(nextHand?{deal:true}:bgMoves.length?{moves:bgMoves}:null);
+    if(standalone)paintBoard(nextHand?{deal:true}:recentMoves.length?{moves:recentMoves}:null);
     else if(isGin)paintBoard(nextHand?{deal:true}:ginMoves.some(m=>m.type!=="pass-opening")?{moves:ginMoves}:null);
     else if(isFour){
       paintBoard();
@@ -376,18 +382,20 @@ globalThis.CheckersUI=(()=>{
     }else if(!canAnimate||!animateRoute(last.path.slice(Math.max(0,partial.length-1)),release))paintBoard();
     const delay=motion?.duration||0;
     if(isBackgammon){
-      const event=bgMoves.at(-1);
+      const event=recentMoves.at(-1);
       if(event?.type==="roll")globalThis.GameAudio?.move("dice");
       if(event?.type==="move")globalThis.GameAudio?.move("checkers");
     }else if(isGin){
       if(motion?.landings?.length)for(const ms of motion.landings)globalThis.GameAudio?.move("solitaire",ms);
       else if(ginMoves.some(m=>m.type!=="pass-opening"))globalThis.GameAudio?.move("solitaire");
     }else if(isR500){
-      if(bgMoves.some(m=>["take","draw-stock","play","discard"].includes(m.type)))globalThis.GameAudio?.move("solitaire");
+      if(recentMoves.some(m=>["take","draw-stock","play","discard"].includes(m.type)))globalThis.GameAudio?.move("solitaire");
+    }else if(isMidnight){
+      if(recentMoves.at(-1)?.rolled?.length)globalThis.GameAudio?.move("dice");
     }else if(single)globalThis.GameAudio?.move(cfg.kind,delay);
     const winner=result.game.roundResult?.winner;
     if(finished&&Number.isInteger(winner))globalThis.GameAudio?.win([result.game.players[winner].name],{delay});
-    else if(finished&&isR500&&result.game.roundResult?.winners?.length)globalThis.GameAudio?.win(result.game.roundResult.winners.map(i=>result.game.players[i].name),{delay});
+    else if(finished&&multiSeat()&&result.game.roundResult?.winners?.length)globalThis.GameAudio?.win(result.game.roundResult.winners.map(i=>result.game.players[i].name),{delay});
     if(finished)cfg?.onResult?.();
   }
   function piece(p) {
@@ -403,9 +411,10 @@ globalThis.CheckersUI=(()=>{
   function myTurn(){return match?.game.started && (match.mode==="shared"||match.game.current===match.table.seat);}
   function outcome(m) {
     const {winner,reason}=m.game.roundResult||{};
-    if(isR500&&m.game.roundResult?.winners?.length>1)return m.game.roundResult.winners.map(i=>m.game.players[i].name).join(", ")+" share the win";
+    if(multiSeat()&&m.game.roundResult?.winners?.length>1)return m.game.roundResult.winners.map(i=>m.game.players[i].name).join(", ")+" share the win";
     if(winner==null)return reason==="full"?"Draw: the board is full":"Draw by "+({repetition:"repetition",fifty:"the 50-move rule",stalemate:"stalemate",material:"insufficient material",fivefold:"fivefold repetition","seventy-five":"the 75-move rule"}[reason]||"no progress");
     const name=m.game.players[winner].name;
+    if(isMidnight&&reason==="score")return name+" won with "+m.game.players[winner].score;
     if(isBackgammon&&["single","gammon","backgammon"].includes(reason)){
       const points=m.game.players[winner].score;
       return name+" won"+(reason==="single"?"":" a "+reason)+" · "+points+(points===1?" point":" points");
@@ -430,10 +439,35 @@ globalThis.CheckersUI=(()=>{
     if(m.type==="play")return lead+(m.meld==null?"Melded ":"Laid off ")+(m.cards||[]).map(card).join(", ");
     return lead+({"end-stock":"Ended the hand","next":"Ready for the next hand"}[m.type]||m.type);
   }
+  function midnightMoveLabel(m,g) {
+    const lead=(m.round>1?"Roll-off "+(m.round-1):"Round 1")+" · "+g.players[m.seat].name+" · ";
+    if(m.type==="roll")return lead+"Rolled "+m.rolled.join(", ");
+    if(m.type!=="keep")return lead+m.type;
+    return lead+"Kept "+m.kept.join(", ")+(m.rolled.length?"; rolled "+m.rolled.join(", "):m.qualified?"; scored "+m.score:"; no score");
+  }
   function paintBoard(change=null) {
     if(!match||motion)return;
     stopDrag();
     const g=match.game,t=match.table;
+    if(isMidnight){
+      const seat=match.mode==="shared"?g.current:t.seat;
+      const v=online(match)?g:R.view(g,seat),canAct=!!myTurn();
+      el("ckPlayers").replaceChildren(...v.players.map((p,i)=>{
+        const row=node("div",null,"ck-player"+(v.started&&v.current===i?" active":""));
+        const label=!v.contenders.includes(i)?"Out of roll-off":v.scores[i]!=null?v.scores[i]+" pts":
+          v.started&&v.current===i?"At the dice":"Not played";
+        row.append(node("strong",p.name),node("small",label));return row;
+      }));
+      el("ckTurn").textContent=!v.started?outcome(match):match.mode!=="shared"&&v.current===t.seat?"Your turn":v.players[v.current].name+"'s turn";
+      el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!v.started;el("ckRematch").hidden=v.started;
+      el("ckDue").hidden=!v.started||!t.turnDeadline;el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
+      MidnightBoard.render(board,v,seat,{id:t.id,version:t.version,busy,canAct,submit:a=>{
+        if(!busy&&isMidnight&&myTurn()&&match?.table.id===t.id&&match.table.version===t.version)commitMove(a);
+      }},change);
+      el("ckMoves").replaceChildren(...v.moves.slice().reverse().map(m=>node("li",midnightMoveLabel(m,v))));
+      if(!v.moves.length)el("ckMoves").append(node("li","No rolls yet."));
+      return;
+    }
     if(isR500){
       const v=online(match)?g:R.view(g,t.seat);
       el("ckPlayers").replaceChildren(...v.players.map((p,i)=>{
@@ -556,7 +590,8 @@ globalThis.CheckersUI=(()=>{
         R.act(result.game,isR500&&result.mode==="cpu"?result.table.seat:result.game.current,move);saveLocal(result);}
       if(!current(n))return;
       receive(result,d);
-      const completedTurn=isR500?move.type!=="next"&&(!result.game.started||!result.game.roundPending&&m.game.current!==result.game.current):
+      const completedTurn=isMidnight?result.game.turns.length>m.game.turns.length:
+        isR500?move.type!=="next"&&(!result.game.started||!result.game.roundPending&&m.game.current!==result.game.current):
         isBackgammon?(!result.game.started||m.game.current!==result.game.current):
         move.type==="move"||isGin&&["pass-opening","discard","knock"].includes(move.type)&&!result.game.roundPending;
       if(completedTurn && m.game.current===m.table.seat){
@@ -586,23 +621,28 @@ globalThis.CheckersUI=(()=>{
     else{const latest=readLocal(m.table.id);latest.table.resultPending=false;write(latest);}
     m.table.resultPending=false;
   }
-  const r500Size=el("r500Size"),r500ExtraNames=[2,3].map(i=>el("r500Name"+i)).filter(Boolean);
+  const tableSize=el("r500Size"),extraNames=[2,3].map(i=>el("r500Name"+i)).filter(Boolean);
   function sizeFields(){
-    if(!r500Size)return;
-    const show=isR500&&(prompt==="computer"||prompt==="challenge");
+    if(!tableSize)return;
+    const shared=isMidnight&&prompt==="shared";
+    const show=multiSeat()&&(prompt==="computer"||prompt==="challenge"||shared);
     el("r500SizeLabel").hidden=!show;
-    r500ExtraNames.forEach((field,i)=>{
-      const needed=show&&prompt==="challenge"&&Number(r500Size.value)>=i+3;
+    extraNames.forEach((field,i)=>{
+      const needed=show&&(prompt==="challenge"||shared)&&Number(tableSize.value)>=i+3;
       field.parentElement.hidden=!needed;field.disabled=!needed;field.required=needed;
+      const label=field.parentElement.querySelector("span");
+      if(label)label.textContent=shared?(i?"Fourth":"Third")+" player's name":(i?"Third":"Second")+" opponent";
+      if(needed&&shared&&!field.value)field.value="Player "+(i+3);
     });
   }
-  if(r500Size)r500Size.onchange=sizeFields;
+  if(tableSize)tableSize.onchange=sizeFields;
   function ask(type) {
     if(busy&&match)return;
     stopDrag();
     prompt=type;const name=type==="challenge"||type==="shared";
-    if(r500Size)r500Size.value="2";for(const field of r500ExtraNames)field.value="";sizeFields();
+    if(tableSize)tableSize.value="2";for(const field of extraNames)field.value="";sizeFields();
     el("chSetup").hidden=type!=="computer"||isR500;
+    el("chSeat").parentElement.hidden=isMidnight;
     if(type==="computer"){
       el("chSeat").options[0].text=isBackgammon?"Ivory":isFour?"Red":"White";el("chSeat").options[1].text=isBackgammon?"Red":isFour?"Yellow":"Black";
     }
@@ -624,19 +664,24 @@ globalThis.CheckersUI=(()=>{
   }
   el("ckForm").onsubmit=e=>{e.preventDefault();action(async n=>{
     const type=prompt,name=el("ckName").value.trim();
+    const invited=multiSeat()?[name,...extraNames.filter(field=>!field.disabled).map(field=>field.value.trim())]:[name];
     if(type==="challenge"){
-      const invited=isR500?[name,...r500ExtraNames.filter(field=>!field.disabled).map(field=>field.value.trim())]:[name];
       if(invited.some(v=>!v))throw Error("Enter a player name for each opponent.");
       await cfg.request("",{opponents:invited});if(!current(n))return;
       dialog.close();await loadList();if(current(n))status("Challenge sent to "+invited.join(", ")+".");
     }else if(type==="computer"){const val=el("chSeat").value,seat=val==="either"?Number(Math.random()<.5):Number(val);
-      if(isR500){
-        const count=Number(r500Size.value)-1;
+      if(multiSeat()){
+        const count=Number(tableSize.value)-1;
         const names=Array.from({length:count},(_,i)=>count===1?cpuName():"Computer "+(i+1))
           .map(name=>name.toLowerCase()===cfg.name.toLowerCase()?name+" (CPU)":name);
-        showBoard(localStart("cpu",names),true);
+        showBoard(localStart("cpu",names,0,isMidnight?Number(el("chLevel").value):1),true);
       }else showBoard(localStart("cpu",cpuName(),seat,Number(el("chLevel").value)));}
-    else if(type==="shared"){if(!name)throw Error("Enter the second player's name.");showBoard(localStart("shared",name));}
+    else if(type==="shared"){
+      if(invited.some(n=>!n))throw Error("Enter a name for each player.");
+      if(isMidnight&&new Set([cfg.name,...invited].map(n=>n.normalize("NFKC").toLowerCase())).size!==invited.length+1)
+        throw Error("Use a different name for each player.");
+      showBoard(localStart("shared",invited));
+    }
     else if(type==="quit"){
       const m=match;let result;
       if(online(m))result=wrapped(await cfg.request("/"+m.table.id+"/quit",{}));
@@ -652,7 +697,7 @@ globalThis.CheckersUI=(()=>{
   el("ckComputer").onclick=()=>{
     if(busy||!cfg)return;
     const active=locals().find(m=>m.mode==="cpu"&&m.game.started);
-    if((isChess||isFour||isBackgammon||isR500)&&!active){ask("computer");return;}
+    if((isChess||isFour||isBackgammon||multiSeat())&&!active){ask("computer");return;}
     action(()=>showBoard(active||localStart("cpu",cpuName()),!active));
   };
   el("chFlip").onclick=()=>{if(!isChess||!match||promotion||busy)return;stopDrag();stopMotion();flipped=!flipped;paintBoard();};

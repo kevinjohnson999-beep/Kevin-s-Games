@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="./gin-rummy.css" />
     <link rel="stylesheet" href="./backgammon.css" />
     <link rel="stylesheet" href="./rummy-500.css" />
+    <link rel="stylesheet" href="./midnight.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -136,6 +137,10 @@
         <button id="chooseR500Btn" class="game-tile r500-shelf-tile" type="button">
           <strong>Rummy 500</strong><span id="r500ShelfNote">2 to 4 players</span>
           <img class="r500-mini" src="./icons/rummy500-shelf.svg" width="70" height="60" alt="" />
+        </button>
+        <button id="chooseMidnightBtn" class="game-tile midnight-shelf-tile" type="button">
+          <strong>1-4-24</strong><span id="midnightShelfNote">2 to 4 players</span>
+          <img class="midnight-mini" src="./midnight-shelf.svg" width="70" height="60" alt="" />
         </button>
         <button id="chooseBackgammonBtn" class="game-tile bg-shelf-tile" type="button">
           <strong>Backgammon</strong><span id="bgShelfNote">Two players</span>
@@ -256,6 +261,11 @@
           <button id="chDraw" type="button" class="secondary-btn" hidden>Claim draw</button>
           <button id="ckRematch" type="button" class="primary-btn" hidden>Rematch</button>
           <details id="ckLog"><summary>Move history</summary><ol id="ckMoves" reversed></ol></details>
+          <details id="midnightRules" hidden><summary>Table rules</summary>
+            <p>Roll six dice. After each roll, keep at least one and roll the rest. Once kept, a die stays put. Keeping all your remaining dice ends your turn.</p>
+            <p>You need a 1 and a 4 to qualify. Set one of each aside and add the other four dice: four sixes give a perfect 24. Without both qualifying dice, your score is zero.</p>
+            <p>Everyone takes a turn. The highest score wins. A tie for first means a new round for just the tied players. If everyone scores zero, everyone in that round rolls again.</p>
+          </details>
           <details id="r500Rules" hidden><summary>Table rules</summary>
             <p>Everyone starts with seven cards. Draw from the stock or take a face-up discard and every card above it. To take a buried card, play it immediately. A top discard taken alone cannot be discarded again on that turn.</p>
             <p>Lay down three or four of a rank or three or more consecutive cards of one suit. You can add to anyone's meld and earn the points yourself. Aces go low or high, never around the corner. No jokers or out-of-turn calls.</p>
@@ -277,8 +287,8 @@
       <form id="ckForm" class="table-dialog-body"><h2 id="ckDialogTitle"></h2>
         <label id="r500SizeLabel" hidden>Players<select id="r500Size"><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option></select></label>
         <label id="ckNameLabel"><span id="ckNameCaption">Opponent's player name</span><input id="ckName" type="text" maxlength="32" autocomplete="off"></label>
-        <label id="r500Name2Label" hidden>Second opponent<input id="r500Name2" type="text" maxlength="32" autocomplete="off" disabled></label>
-        <label id="r500Name3Label" hidden>Third opponent<input id="r500Name3" type="text" maxlength="32" autocomplete="off" disabled></label>
+        <label id="r500Name2Label" hidden><span>Second opponent</span><input id="r500Name2" type="text" maxlength="32" autocomplete="off" disabled></label>
+        <label id="r500Name3Label" hidden><span>Third opponent</span><input id="r500Name3" type="text" maxlength="32" autocomplete="off" disabled></label>
         <div id="chSetup" hidden>
           <label>Your pieces<select id="chSeat"><option value="0">White</option><option value="1">Black</option><option value="either">Random color</option></select></label>
           <label>Computer level<select id="chLevel"><option value="1">Casual</option><option value="2">Club</option></select></label>
@@ -633,6 +643,8 @@
     <script src="./backgammon-board.js"></script>
     <script src="./rummy-500-rules.js"></script>
     <script src="./rummy-500-board.js"></script>
+    <script src="./midnight-rules.js"></script>
+    <script src="./midnight-board.js"></script>
     <script src="./checkers.js"></script>
     <script src="./solitaire-rules.js"></script>
     <script src="./solitaire.js"></script>

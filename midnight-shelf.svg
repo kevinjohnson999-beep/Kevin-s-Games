@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="88" height="68" viewBox="0 0 88 68" role="img" aria-labelledby="title">
+  <title id="title">Midnight: a one and a four on red felt</title>
+  <defs>
+    <linearGradient id="rail" x2=".85" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#81735f"/><stop offset=".48" stop-color="#435045"/><stop offset="1" stop-color="#333b32"/>
+    </linearGradient>
+    <linearGradient id="cloth" x2=".9" y2="1">
+      <stop stop-color="#98444c"/><stop offset="1" stop-color="#682431"/>
+    </linearGradient>
+    <linearGradient id="bone" x2=".7" y2="1">
+      <stop stop-color="#fffdf3"/><stop offset=".7" stop-color="#f6e9cc"/><stop offset="1" stop-color="#e1cba7"/>
+    </linearGradient>
+    <pattern id="nap" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="m-1 1 2-2m-1 5 4-4m-1 5 2-2" fill="none" stroke="#f1b59e" stroke-opacity=".1" stroke-width=".65"/>
+    </pattern>
+  </defs>
+  <path d="m14 8 53-4 13 7 6 38-11 12-54 5-14-8-5-38z" fill="#302f2a"/>
+  <path d="m14 6 53-4 13 7 6 38-11 12-54 5-14-8-5-38z" fill="url(#rail)" stroke="#343c34" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="m17 11 49-4 10 6 5 32-9 10-50 4-10-6-5-34z" fill="url(#cloth)" stroke="#dfbf82" stroke-width="1.5"/>
+  <path d="m17 11 49-4 10 6 5 32-9 10-50 4-10-6-5-34z" fill="url(#nap)"/>
+  <path d="m10 22 2 15m48-26 6-.6 6 4m3 30-5 6-12 1M18 50l5 4 5-.5" fill="none" stroke="#e5ae89" stroke-width=".8" opacity=".8"/>
+  <g fill="#e5c987"><path d="m40 6 2.8-1.5L46 6l-2.9 1.5z"/><path d="m44 60 2.8-1.5L50 60l-2.9 1.5z"/></g>
+  <g transform="translate(17 20) rotate(-13 12 12)">
+    <rect x="1" y="5" width="25" height="25" rx="5" fill="#472627" opacity=".65"/>
+    <rect x=".5" y="2.7" width="24.5" height="24.5" rx="4.8" fill="#c0a67f" stroke="#715d48"/>
+    <rect x=".5" y=".5" width="24.5" height="24" rx="4.8" fill="url(#bone)" stroke="#fff4de"/>
+    <circle cx="12.75" cy="12.5" r="3.2" fill="#292d2b"/>
+  </g>
+  <g transform="translate(48 18) rotate(12 12 12)">
+    <rect x="1" y="5" width="25" height="25" rx="5" fill="#472627" opacity=".65"/>
+    <rect x=".5" y="2.7" width="24.5" height="24.5" rx="4.8" fill="#c0a67f" stroke="#715d48"/>
+    <rect x=".5" y=".5" width="24.5" height="24" rx="4.8" fill="url(#bone)" stroke="#fff4de"/>
+    <g fill="#292d2b">
+      <circle cx="7.3" cy="7.1" r="2.45"/><circle cx="18.2" cy="7.1" r="2.45"/>
+      <circle cx="7.3" cy="18" r="2.45"/><circle cx="18.2" cy="18" r="2.45"/>
+    </g>
+  </g>
+</svg>
