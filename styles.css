@@ -161,6 +161,17 @@ button:disabled {
   font-weight: 700;
 }
 
+.dm-shelf-tile { position: relative; padding-inline-end: 88px; }
+.dm-mini {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 65px;
+  height: 56px;
+  pointer-events: none;
+}
+
 .entry-card > .secondary-btn + .secondary-btn {
   margin-top: 8px;
 }

@@ -79,9 +79,26 @@
           <p id="myTurnStatus" class="hub-status" role="status"></p>
           <div id="myTurnList" class="turn-list"></div>
         </details>
-        <button id="chooseDominoesBtn" class="game-tile">
+        <button id="chooseDominoesBtn" class="game-tile dm-shelf-tile" type="button">
           <strong>Dominoes</strong>
           <span>Open games and new matches</span>
+          <svg class="dm-mini" viewBox="0 0 70 60" width="70" height="60" aria-hidden="true" focusable="false" fill="#19201c">
+            <defs><g id="dm-five"><circle cx="-5.5" cy="-5.5" r="2.3"/><circle cx="5.5" cy="-5.5" r="2.3"/>
+              <circle r="2.3"/><circle cx="-5.5" cy="5.5" r="2.3"/><circle cx="5.5" cy="5.5" r="2.3"/></g></defs>
+            <g transform="rotate(-23 24 30)">
+              <rect x="12" y="9" width="24" height="46" rx="4" fill="#66726b"/>
+              <rect x="12" y="7" width="24" height="46" rx="4" fill="#f3eddf" stroke="#34433b" stroke-width="1.7"/>
+              <path d="M15 30h18" stroke="#566259" stroke-width="1.5"/>
+              <circle cx="19" cy="13" r="2.3"/><circle cx="29" cy="24" r="2.3"/>
+              <circle cx="19" cy="36" r="2.3"/><circle cx="24" cy="41.5" r="2.3"/><circle cx="29" cy="47" r="2.3"/>
+            </g>
+            <g transform="rotate(14 45 29)">
+              <rect x="33" y="8" width="24" height="46" rx="4" fill="#66726b"/>
+              <rect x="33" y="6" width="24" height="46" rx="4" fill="#fffdf6" stroke="#25322b" stroke-width="1.7"/>
+              <path d="M36 29h18" stroke="#46544a" stroke-width="1.5"/>
+              <use href="#dm-five" x="45" y="17.5"/><use href="#dm-five" x="45" y="40.5"/>
+            </g>
+          </svg>
         </button>
         <button id="chooseCheckersBtn" class="game-tile ck-shelf-tile">
           <strong>Checkers</strong><span id="ckShelfNote">Two players</span>
