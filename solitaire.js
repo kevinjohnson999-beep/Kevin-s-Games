@@ -1,12 +1,13 @@
 globalThis.SolitaireUI = (() => {
   const el = id => document.getElementById(id);
   const table = el("solTable"), board = el("solBoard"), dialog = el("solDialog");
+  const finishButton = el("solFinish");
   const R = globalThis.SolitaireRules, undoLimit = 64;
   const {face,back:backCard,signs,suits,name}=PlayingCards;
   const memory = new Map();
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let cfg = null, game = null, selected = null, hintTarget = null, legal = null, selectionCache = null, gesture = null, ignoreClick = false;
-  let motion = null;
+  let motion = null, finishSteps = [], finishing = null;
   const key = c => "kevins-games-solitaire:v1:"+c.scope+":"+encodeURIComponent(c.name.toLowerCase());
   const fresh = initial => ({v:1,initial,state:initial,count:0,undo:[]});
   const destName = d => d.kind==="foundation" ? suits[d.pile]+" foundation" : "column "+(d.pile+1);
@@ -47,6 +48,7 @@ globalThis.SolitaireUI = (() => {
   }
   function hide() {
     if (!cfg) return;
+    finishing=null; finishSteps=[]; board.inert=false;
     stopGesture(); stopMotion(); if (dialog.open) dialog.close();
     globalThis.GameAudio?.stop();
     cfg=game=selected=hintTarget=legal=selectionCache=null; ignoreClick=false;
@@ -122,7 +124,17 @@ globalThis.SolitaireUI = (() => {
     el("solMoves").textContent=game.count;
     el("solProgress").textContent=s.foundations.reduce((sum,f)=>sum+f.length,0)+" / 52";
     el("solVariant").textContent="Draw "+s.draw; el("solUndo").disabled=!game.undo.length;
-    const won=R.won(s); el("solHint").disabled=won; el("solResult").hidden=!won;
+    const won=R.won(s); el("solHint").disabled=won || !!finishing; el("solResult").hidden=!won;
+    board.inert=!!finishing;
+    if (finishButton) {
+      if (!finishing) finishSteps=R.finishPlan?.(s) || [];
+      finishButton.hidden=!finishSteps.length;
+      const label=finishing?"Pause":"Auto-finish";
+      if (finishButton.textContent!==label) {
+        finishButton.querySelector("span").textContent=label;
+        finishButton.querySelector("use").setAttribute("href",finishing?"#sol-pause":"#sol-forward");
+      }
+    }
     board.classList.toggle("is-won",won);
     if (won) board.querySelectorAll("button").forEach(b=>{b.disabled=true;});
     if (won) el("solResultDetail").textContent="All 52 cards home in "+game.count+" moves.";
@@ -194,7 +206,8 @@ globalThis.SolitaireUI = (() => {
       changes.forEach(({id,a,b},i)=>{
         const dx=a.x-b.x,dy=a.y-b.y,dist=Math.hypot(dx,dy),flip=a.up!==b.up;
         const held=before?.held?.has(id);
-        const duration=kind==="deal"?210:kind==="drop"||kind==="return"?Math.min(250,130+dist*.25):Math.min(320,205+dist*.18);
+        const duration=kind==="finish"?135:kind==="deal"?210:
+          kind==="drop"||kind==="return"?Math.min(250,130+dist*.25):Math.min(320,205+dist*.18);
         const delay=kind==="deal"?i*11:(a.stock||b.stock)?32*stockOrder++:flip&&dist<2?55:0;
         const flight=node("div","sol-flight"); flight.dataset.card=id;
         Object.assign(flight.style,{left:b.x+"px",top:b.y+"px",width:b.w+"px",height:b.h+"px",zIndex:!held&&dist<2?"0":"1"});
@@ -211,7 +224,7 @@ globalThis.SolitaireUI = (() => {
         total=Math.max(total,duration+delay);
       });
       const done=()=>{if(motion===run)stopMotion();};
-      Promise.all(run.animations.map(a=>a.finished)).then(done,done);
+      run.finished=Promise.all(run.animations.map(a=>a.finished)).then(done,done);
     } catch { stopMotion(); return 0; }
     return total;
   }
@@ -235,14 +248,35 @@ globalThis.SolitaireUI = (() => {
     if (hintTarget?.kind==="stock") board.querySelector("[data-draw]").classList.add("sol-hint-card");
     else if (hintTarget) pileAt(hintTarget.kind,hintTarget.pile)?.classList.add("sol-hint-target");
   }
-  function commit(next,text,travel) {
-    const before=travel?travel.before:startPositions();
+  function recordMove(next) {
     game.undo.push(game.state); if (game.undo.length>undoLimit) game.undo.shift();
     game.state=next; game.count++; selected=hintTarget=legal=null;
-    save(); render(); announce(text);
-    const delay=animateChange(before,travel?"drop":"move");
+  }
+  function commit(next,text,travel,kind=travel?"drop":"move") {
+    const before=travel?travel.before:startPositions();
+    recordMove(next);
+    save(); render();
+    if (!finishing) announce(text);
+    const delay=animateChange(before,kind);
     globalThis.GameAudio?.move("solitaire",delay);
     if (R.won(next)) globalThis.GameAudio?.win([cfg.name],{delay});
+  }
+  async function autoFinish() {
+    if (!game || dialog.open || !finishSteps.length) return;
+    if (finishing) { interrupt(); return; }
+    stopGesture(); stopMotion(); ignoreClick=false;
+    const steps=finishing=finishSteps;
+    announce("Finishing hand.");
+    for (const next of steps) {
+      // A pause, undo or table change invalidates this sequence, even on a quick restart.
+      if (finishing!==steps) return;
+      const last=next===steps.at(-1);
+      if (last) finishing=null;
+      // With reduced motion, keep the individual undo steps but render and sound only once.
+      if (!last && !canAnimate()) { recordMove(next); continue; }
+      commit(next,"",null,"finish");
+      if (!last && motion) await motion.finished;
+    }
   }
   function transfer(from,to,travel) {
     if (!to) return false;
@@ -257,6 +291,7 @@ globalThis.SolitaireUI = (() => {
   }
   function undo() {
     if (!game?.undo.length) return;
+    finishing=null;
     stopGesture(); const before=startPositions();
     globalThis.GameAudio?.stop(); game.state=game.undo.pop(); game.count--;
     selected=hintTarget=legal=null; save(); render(); animateChange(before,"undo"); announce("Last move undone.");
@@ -275,7 +310,7 @@ globalThis.SolitaireUI = (() => {
     return p && (p.dataset.kind==="tableau"||p.dataset.kind==="foundation") ? {kind:p.dataset.kind,pile:Number(p.dataset.pile)} : null;
   }
   board.addEventListener("click",e=>{
-    if (!game || R.won(game.state) || ignoreClick && e.detail!==0) return;
+    if (!game || finishing || R.won(game.state) || ignoreClick && e.detail!==0) return;
     stopMotion();
     const p=e.target.closest(".sol-pile"); if(!p) return;
     if (p.dataset.kind==="stock") { drawStock(); return; }
@@ -286,7 +321,7 @@ globalThis.SolitaireUI = (() => {
     else choose(null);
   });
   function hint() {
-    if (!game || R.won(game.state)) return;
+    if (!game || finishing || R.won(game.state)) return;
     stopMotion();
     const s=game.state;
     function weight(m) {
@@ -308,7 +343,7 @@ globalThis.SolitaireUI = (() => {
 
   function prepareDrag(card,e) {
     const src=sourceOn(card);
-    if (!game || !src || card.disabled || dialog.open) return null;
+    if (!game || finishing || !src || card.disabled || dialog.open) return null;
     stopMotion();
     const r=card.getBoundingClientRect(),x=e.clientX,y=e.clientY;
     return gesture={id:e.pointerId,src,card,x,y,startX:x,startY:y,dx:Math.max(0,Math.min(r.width,x-r.left)),dy:Math.max(0,Math.min(r.height,y-r.top)),w:r.width,h:r.height,
@@ -404,7 +439,7 @@ globalThis.SolitaireUI = (() => {
     ignoreClick=false;
   },true);
   board.addEventListener("pointerdown",e=>{
-    if (e.button!==0 || e.isPrimary===false || gesture) return;
+    if (finishing || e.button!==0 || e.isPrimary===false || gesture) return;
     stopMotion();
     const g=prepareDrag(e.target.closest("[data-from]"),e);
     if (!g) return;
@@ -462,7 +497,13 @@ globalThis.SolitaireUI = (() => {
     if(ignoreClick && e.detail>0){ignoreClick=false;e.preventDefault();e.stopImmediatePropagation();}
   },true);
   board.addEventListener("contextmenu",e=>{if (e.target.closest("[data-from]")) e.preventDefault();});
-  const interrupt=()=>{cancelDrag();stopMotion();};
+  function interrupt() {
+    cancelDrag(); stopMotion();
+    if (finishing) {
+      finishing=null; globalThis.GameAudio?.stop();
+      render(); announce("Auto-finish paused.");
+    }
+  }
   window.addEventListener("blur",interrupt);window.addEventListener("pagehide",interrupt);
   window.addEventListener("resize",interrupt);
   document.addEventListener("visibilitychange",()=>{if (document.hidden) interrupt();});
@@ -481,6 +522,7 @@ globalThis.SolitaireUI = (() => {
   }
   el("solBack").addEventListener("click",()=>{ if (cfg) { cfg.back(); el("chooseSolitaireBtn").focus({preventScroll:true}); } });
   el("solUndo").addEventListener("click",undo); el("solHint").addEventListener("click",hint);
+  finishButton?.addEventListener("click",autoFinish);
   for (const id of ["solNew","solAgain"]) el(id).addEventListener("click",newDeal);
   el("solRestart").addEventListener("click",()=>replaceHand(true));
   el("solCancel").addEventListener("click",()=>dialog.close());
