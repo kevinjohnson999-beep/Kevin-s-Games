@@ -166,14 +166,14 @@ globalThis.Rummy500Board = (() => {
   }
   function ordered(s) {
     const ids = s.order.slice();
-    if (s.sort === "rank") ids.sort((a, b) => a % 13 - b % 13 || a - b);
-    if (s.sort === "suit") ids.sort((a, b) => a - b);
+    if (s.handSort.value === "rank") ids.sort((a, b) => a % 13 - b % 13 || a - b);
+    if (s.handSort.value === "suit") ids.sort((a, b) => a - b);
     return ids;
   }
   function arrange(s, id, target, after) {
     if (target === id || target == null) return;
     const list = ordered(s).filter(c => c !== id);
-    list.splice(list.indexOf(target) + Number(after), 0, id); s.order = list; s.sort = "manual";
+    list.splice(list.indexOf(target) + Number(after), 0, id); s.order = list; s.handSort.value = "manual";
     paint(s, "hand-" + id);
   }
   function selectionNote(s, available) {
@@ -195,7 +195,7 @@ globalThis.Rummy500Board = (() => {
     for (const [value, name] of [["manual", "My order"], ["suit", "By suit"], ["rank", "By rank"]]) {
       const opt = node("option", null, name); opt.value = value; sort.append(opt);
     }
-    sort.value = s.sort; sort.onchange = () => { s.sort = sort.value; paint(s); };
+    sort.value = s.handSort.value; sort.onchange = () => { s.handSort.value = sort.value; paint(s); };
     head.append(sort); hand.append(head);
     const list = group("div", "r500-rack", "Hand cards"); list.dataset.r500List = "hand";
     for (const id of ordered(s)) {
@@ -509,13 +509,13 @@ globalThis.Rummy500Board = (() => {
       arrange(s, Number(e.target.dataset.id), Number(other.dataset.id), right);
     else other.focus();
   }
-  function mount(board, id, round, seat) {
+  function mount(board, id, round, seat, handSort = {value: "manual"}) {
     const root = group("section", "r500-surface", "Rummy 500 card table"), body = node("div", "r500-page");
     const status = node("div", "r500-sr"), fx = node("div", "r500-fx");
     status.setAttribute("role", "status"); status.setAttribute("aria-atomic", "true");
     root.tabIndex = -1; fx.inert = true; fx.setAttribute("aria-hidden", "true");
     root.append(body, status, fx); board.replaceChildren(root);
-    const s = {board, id, round, seat, root, body, status, fx, selected: new Set(), order: [], sort: "manual",
+    const s = {board, id, round, seat, root, body, status, fx, selected: new Set(), order: [], handSort,
       pile: null, use: null, flights: new Set(), events: new AbortController()};
     const opts = {signal: s.events.signal};
     root.addEventListener("pointerdown", e => pointerDown(s, e), opts);
@@ -535,7 +535,7 @@ globalThis.Rummy500Board = (() => {
   }
   function render(board, v, seat, opts, change = null) {
     if (!live || live.board !== board || live.root.parentNode !== board || live.id !== opts.id || live.seat !== seat || live.round !== v.round) {
-      reset(); live = mount(board, opts.id, v.round, seat);
+      reset(); live = mount(board, opts.id, v.round, seat, opts.handSort);
     }
     const s = live, prior = s.prior;
     const changed = !prior || (opts.version != null ? opts.version !== prior.version : !!change || s.v !== v);

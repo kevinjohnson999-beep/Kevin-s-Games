@@ -25,7 +25,26 @@ globalThis.CheckersUI=(()=>{
   const online=m=>m.mode==="online";
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(label,fn,cls="secondary-btn")=>{const b=node("button",label,cls);b.type="button";b.onclick=fn;return b;};
-  const prefix=(options=cfg)=>"kevins-games-"+options.kind+":"+JSON.stringify([options.request?"online":"device",options.name.normalize("NFKC").toLowerCase()])+":";
+  const playerKey=options=>JSON.stringify([options.request?"online":"device",options.name.normalize("NFKC").toLowerCase()]);
+  const prefix=(options=cfg)=>"kevins-games-"+options.kind+":"+playerKey(options)+":";
+  // Keep the sort mode separate from saved matches and never store private cards with it.
+  const unsavedSorts=new Map();
+  function handSortFor(options) {
+    const key="kevins-games-hand-sort:"+options.kind+":"+playerKey(options);
+    const modes=options.kind==="ginrummy"?["meld","rank","suit","manual"]:["manual","suit","rank"];
+    let mode=unsavedSorts.get(key);
+    try { mode??=localStorage.getItem(key); } catch { /* Storage may be disabled. */ }
+    if(!modes.includes(mode))mode=modes[0];
+    return {
+      get value(){return mode;},
+      set value(next){
+        if(!modes.includes(next)||next===mode)return;
+        mode=next;
+        try { localStorage.setItem(key,mode);unsavedSorts.delete(key); }
+        catch { unsavedSorts.set(key,mode); }
+      }
+    };
+  }
   const write=m=>localStorage.setItem(prefix()+m.table.id,JSON.stringify(m));
   function readLocal(id,options=cfg) {
     const key=prefix(options)+id,raw=localStorage.getItem(key);
@@ -125,6 +144,7 @@ globalThis.CheckersUI=(()=>{
   function open(options,selection=null){
     hide();cfg=options;isChess=options.kind==="chess";isFour=options.kind==="connectfour";isGin=options.kind==="ginrummy";isBackgammon=options.kind==="backgammon";
     isR500=options.kind==="rummy500";isMidnight=options.kind==="midnight";
+    if(isGin||isR500)cfg={...options,handSort:handSortFor(options)};
     R=rulesFor(options.kind);title=games[options.kind].title;
     el("ckHubName").textContent=el("ckTableName").textContent=title;
     hub.setAttribute("aria-label",title+" open games");table.setAttribute("aria-label",title+" table");board.setAttribute("aria-label",title+" board");
@@ -478,7 +498,7 @@ globalThis.CheckersUI=(()=>{
         (v.current===t.seat?"Your turn":v.players[v.current].name+"'s turn")+" · Hand "+v.round;
       el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!v.started;el("ckRematch").hidden=v.started;
       el("ckDue").hidden=!v.started||!t.turnDeadline;el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
-      Rummy500Board.render(board,v,t.seat,{id:t.id,version:t.version,busy,submit:a=>{
+      Rummy500Board.render(board,v,t.seat,{id:t.id,version:t.version,busy,handSort:cfg.handSort,submit:a=>{
         if(!busy&&isR500&&match?.table.id===t.id&&match.table.version===t.version)commitMove(a);
       }},change);
       el("ckMoves").replaceChildren(...v.moves.slice().reverse().map(m=>node("li",rummy500MoveLabel(m,v))));
@@ -506,7 +526,7 @@ globalThis.CheckersUI=(()=>{
       el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!g.started;el("ckRematch").hidden=g.started;
       el("ckDue").hidden=!g.started||!t.turnDeadline;
       el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
-      const run=GinRummyBoard.render(board,online(match)?g:R.view(g,t.seat),t.seat,{id:t.id,busy,submit:a=>{
+      const run=GinRummyBoard.render(board,online(match)?g:R.view(g,t.seat),t.seat,{id:t.id,busy,handSort:cfg.handSort,submit:a=>{
         if(!busy&&!motion&&match&&isGin)commitMove(a);
       }},change);
       if(run){

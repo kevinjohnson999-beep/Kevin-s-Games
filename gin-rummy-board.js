@@ -3,7 +3,7 @@ globalThis.GinRummyBoard=(()=>{
   const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
   const button=(text,fn,cls)=>{const n=node("button",cls,text);n.type="button";n.onclick=fn;return n;};
   const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  let key="",order=[],sort="meld",chosen=null,drag=null,parked=null,visual=null,lastHand=[],lastDraw=null,ignoreClick=false;
+  let key="",order=[],handSort=null,chosen=null,drag=null,parked=null,visual=null,lastHand=[],lastDraw=null,ignoreClick=false;
   const ranking=(a,b)=>a%13-b%13||a-b;
   const canAnimate=board=>!document.hidden&&!reduced?.matches&&typeof board.animate==="function";
   function spot(n,origin) {
@@ -34,7 +34,7 @@ globalThis.GinRummyBoard=(()=>{
     const from=board&&spot(d.ghost,board.getBoundingClientRect());
     d.ghost.remove();d.source.style.opacity="";return from?{id:d.id,from}:null;
   }
-  function reset(){visual?.stop();stopDrag();unpark();ignoreClick=false;key="";order=[];sort="meld";chosen=lastDraw=null;lastHand=[];}
+  function reset(){visual?.stop();stopDrag();unpark();ignoreClick=false;key="";order=[];handSort=null;chosen=lastDraw=null;lastHand=[];}
   const interrupt=()=>{visual?.stop();stopDrag();unpark();};
   window.addEventListener("resize",interrupt);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)interrupt();});
@@ -144,7 +144,7 @@ globalThis.GinRummyBoard=(()=>{
     }catch{run.stop();return null;}
   }
   function arrange(g) {
-    const ids=g.hand;
+    const ids=g.hand,sort=handSort.value;
     if(sort==="suit")order=ids.slice().sort((a,b)=>a-b);
     else if(sort==="rank")order=ids.slice().sort(ranking);
     else if(sort==="meld")order=[...g.analysis.groups.flat(),...g.analysis.unmatched.slice().sort(ranking)];
@@ -152,7 +152,7 @@ globalThis.GinRummyBoard=(()=>{
   }
   function shift(id,target,after) {
     if(id===target||!order.includes(id)||!order.includes(target))return;
-    const rest=order.filter(c=>c!==id);rest.splice(rest.indexOf(target)+Number(after),0,id);order=rest;sort="manual";
+    const rest=order.filter(c=>c!==id);rest.splice(rest.indexOf(target)+Number(after),0,id);order=rest;handSort.value="manual";
   }
   function startDrag(e,source,board,g,submit,repaint) {
     if(drag||parked||board.inert||!e.isPrimary||e.button!==0)return;
@@ -228,7 +228,7 @@ globalThis.GinRummyBoard=(()=>{
   function render(board,g,seat,opts,change=null) {
     stopDrag();visual?.stop();
     const roundKey=opts.id+":"+seat+":"+g.round;
-    if(roundKey!==key){reset();key=roundKey;}
+    if(roundKey!==key){reset();key=roundKey;handSort=opts.handSort||{value:"meld"};}
     const held=change?.held||unpark(board);
     if(!change&&held)change={layout:"return"};
     const before=change&&!change.deal&&canAnimate(board)?positions(board):null;
@@ -280,7 +280,7 @@ globalThis.GinRummyBoard=(()=>{
     for(const [value,text] of [["meld","Melds"],["rank","Rank"],["suit","Suit"],["manual","My order"]]){
       const option=node("option",null,text);option.value=value;sorter.append(option);
     }
-    sorter.value=sort;sorter.onchange=()=>{sort=sorter.value;repaint({layout:"arrange"});board.querySelector(".gin-sort")?.focus({preventScroll:true});};
+    sorter.value=handSort.value;sorter.onchange=()=>{handSort.value=sorter.value;repaint({layout:"arrange"});board.querySelector(".gin-sort")?.focus({preventScroll:true});};
     head.append(node("strong",null,"Your hand"),node("span","gin-count",g.analysis.deadwood+" deadwood"),sorter);
     const rack=node("div","gin-hand");rack.setAttribute("role","group");rack.setAttribute("aria-label","Your cards");
     arrange(g);
