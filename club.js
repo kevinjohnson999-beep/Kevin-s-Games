@@ -313,7 +313,7 @@ const GamesClub = (() => {
       catch(e){if(e.status===401&&gen===epoch){end();els.authMessage.textContent=e.message;}throw e;}
   };
   return {get enabled(){return !deviceMode;},get user(){return user;},get match(){return match;},init,signin,signout,paintAuth,
-    checkers:boardApi("checkers"),chess:boardApi("chess"),connectfour:boardApi("connectfour"),ginrummy:boardApi("ginrummy"),
+    checkers:boardApi("checkers"),chess:boardApi("chess"),connectfour:boardApi("connectfour"),ginrummy:boardApi("ginrummy"),backgammon:boardApi("backgammon"),
     dashboard,refresh,openLists,setup,create,computer,move,quit,leave,acknowledgeResult,
     history:()=>api("tables/history").then(r=>r.tables),openTable:open,
     reviewed(){return match?storage("localStorage","getItem",keyForReview(match.id)):null;},

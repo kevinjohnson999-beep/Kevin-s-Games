@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="./connect-four.css" />
     <link rel="stylesheet" href="./solitaire.css" />
     <link rel="stylesheet" href="./gin-rummy.css" />
+    <link rel="stylesheet" href="./backgammon.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -131,6 +132,24 @@
           <strong>Gin Rummy</strong><span id="ginShelfNote">Two players</span>
           <img class="gin-mini" src="./icons/gin-shelf.svg" width="70" height="60" alt="" />
         </button>
+        <button id="chooseBackgammonBtn" class="game-tile bg-shelf-tile" type="button">
+          <strong>Backgammon</strong><span id="bgShelfNote">Two players</span>
+          <svg class="bg-mini" viewBox="0 0 70 60" aria-hidden="true" focusable="false">
+            <defs><pattern id="bg-mini-pts" width="8" height="40" patternUnits="userSpaceOnUse" viewBox="0 0 8 40">
+              <path fill="#e5cda3" d="M0 0h4L2 16zM4 40h4L6 24z"/><path fill="#c47961" d="M4 0h4L6 16zM0 40h4L2 24z"/>
+            </pattern></defs>
+            <rect x="1" y="6" width="68" height="48" rx="4" fill="#57463a" stroke="#3c342e"/>
+            <g transform="translate(5 10)">
+              <path fill="#27645b" stroke="#d5b280" d="M0 0h60v40H0z"/>
+              <path id="bg-mini-leaf" fill="url(#bg-mini-pts)" d="M0 0h24v40H0z"/><use href="#bg-mini-leaf" x="28"/>
+              <path fill="#514338" d="M24 0h4v40h-4zM52 0h2v40h-2z"/><path fill="#d5b280" d="M24 16h4v8h-4z"/>
+              <path fill="#203c35" d="M54 1h5v17h-5zM54 22h5v17h-5z"/>
+              <g fill="#f7ead1" stroke="#5e523e"><circle cx="10" cy="36" r="3"/><circle cx="10" cy="30" r="3"/><circle cx="50" cy="4" r="3"/></g>
+              <g fill="#ac413c" stroke="#59282d"><circle cx="6" cy="4" r="3"/><circle cx="50" cy="36" r="3"/><circle cx="50" cy="30" r="3"/></g>
+              <path fill="#fff4dc" d="M5 17h6v6H5zM13 18h6v6h-6z"/><path fill="#283b37" d="M7 19h2v2H7zM14 19h1.5v1.5H14zM16.5 21.5H18V23h-1.5z"/>
+            </g>
+          </svg>
+        </button>
         <div class="sound-toolbar"><label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label>
           <button id="signOutBtn" class="secondary-btn">Sign out</button></div>
       </div>
@@ -232,6 +251,13 @@
           <button id="chDraw" type="button" class="secondary-btn" hidden>Claim draw</button>
           <button id="ckRematch" type="button" class="primary-btn" hidden>Rematch</button>
           <details id="ckLog"><summary>Move history</summary><ol id="ckMoves" reversed></ol></details>
+          <details id="bgRules" hidden><summary>Table rules</summary>
+            <p>Race all 15 checkers into your home board, then take them off. The higher opening die goes first and uses both dice.</p>
+            <p>Each die is a separate move. Play as many as possible; if you can play either die but not both, use the higher one. Doubles give four moves.</p>
+            <p>Two opposing checkers block a point. Landing on a lone opponent sends it to the bar. Checkers on the bar must re-enter first.</p>
+            <p>Once all your checkers are home, an exact die takes a checker off. A larger die can take off your farthest checker.</p>
+            <p>A win is one point. If your opponent has taken nothing off, a gammon is worth two. If they also have a checker on the bar or in your home board, a backgammon is worth three. No doubling cube.</p>
+          </details>
           <button id="ckQuit" type="button" class="text-command quit-link" aria-haspopup="dialog">Resign game</button>
         </section>
       </div>
@@ -589,6 +615,8 @@
     <script src="./playing-cards.js"></script>
     <script src="./gin-rummy-rules.js"></script>
     <script src="./gin-rummy-board.js"></script>
+    <script src="./backgammon-rules.js"></script>
+    <script src="./backgammon-board.js"></script>
     <script src="./checkers.js"></script>
     <script src="./solitaire-rules.js"></script>
     <script src="./solitaire.js"></script>
