@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = `kevins-games-shell:${scope}:`;
-const cacheName = cachePrefix + "44";
+const cacheName = cachePrefix + "45";
 const shellURLs = new Set([
   "./",
   "./index.html",
@@ -26,6 +26,10 @@ const shellURLs = new Set([
   "./backgammon.css",
   "./backgammon-rules.js",
   "./backgammon-board.js",
+  "./rummy-500-board.js",
+  "./rummy-500.css",
+  "./rummy-500-rules.js",
+  "./icons/rummy500-shelf.svg",
   "./icons/gin-shelf.svg",
   "./board-layout.js",
   "./table-rules.js",

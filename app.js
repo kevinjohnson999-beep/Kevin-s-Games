@@ -76,7 +76,7 @@ let currentDeviceResultId = null;
 let lastOfferedResult = null;
 let finishingResult = false;
 const seenDeviceResults = new Set();
-const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon"};
+const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500"};
 let shelfOnlineTables = {}, shelfUnavailable = false, shelfListKey = null;
 let nextTurnOffer = null;
 
@@ -524,9 +524,10 @@ function chooseSolitaire() {
 
 function chooseBoardGame(kind,selection=null) {
   if (!state.sessionPlayer || !globalThis.CheckersUI) return;
-  if(kind==="backgammon"&&(!globalThis.BackgammonRules||!globalThis.BackgammonBoard)){
+  if((kind==="backgammon"&&(!globalThis.BackgammonRules||!globalThis.BackgammonBoard)) ||
+    (kind==="rummy500"&&(!globalThis.Rummy500Rules||!globalThis.Rummy500Board))){
     showLobby();
-    els.lobbyNotice.textContent="Backgammon hasn't finished downloading. Refresh while online to try again.";
+    els.lobbyNotice.textContent=shelfGameNames[kind]+" hasn't finished downloading. Refresh while online to try again.";
     return;
   }
   globalThis.SolitaireUI?.hide();
@@ -3232,7 +3233,7 @@ els.stayAtTable.addEventListener("click",dismissNextTurn);
 els.switchTable.addEventListener("click",switchToNextTurn);
 els.nextTurnDialog.addEventListener("cancel",event=>{event.preventDefault();dismissNextTurn();});
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
-for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"]])
+for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"],["#chooseR500Btn","rummy500"]])
   document.querySelector(selector)?.addEventListener("click",()=>chooseBoardGame(kind));
 els.myTurnShelf.addEventListener("toggle",()=>{
   if(els.myTurnShelf.open && shelfVisible()){renderMyTurns();if(club?.user)club.refresh();}
