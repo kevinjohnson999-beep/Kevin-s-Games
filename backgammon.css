@@ -115,7 +115,7 @@
 }
 .bg-table .bg-near .bg-index { inset: auto 0 0; border-bottom: 0; border-top: 1px solid #ae9164; }
 .bg-table .bg-slot[data-bg-source], .bg-table .bg-chip[data-bg-pick="from"]:enabled {
-  cursor: grab; touch-action: none; touch-action: pinch-zoom; user-select: none; -webkit-user-select: none;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .bg-table .bg-slot[data-bg-target] { cursor: pointer; }
 .bg-table .bg-slot[data-bg-source] .bg-index { text-decoration: underline 2px #f2ce82; text-underline-offset: 2px; }
@@ -389,7 +389,10 @@
 .bg-table .bg-air { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
 .bg-table .bg-ghost, .bg-table .bg-flight { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .bg-table .bg-lifted { visibility: hidden; }
+.bg-table .bg-native-ghost { visibility: hidden; }
 .bg-table .bg-dragging, .bg-table .bg-dragging .bg-slot { cursor: grabbing; }
+.bg-table .bg-dragging .bg-slot:disabled { pointer-events: none; }
+.bg-table .bg-dragging .bg-slot[data-bg-target]:not([data-bg-over]) { box-shadow: inset 0 0 0 2px #ffe6a175; }
 .bg-table .bg-status {
   position: absolute;
   width: 1px;

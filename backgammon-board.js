@@ -223,7 +223,12 @@ globalThis.BackgammonBoard = (() => {
     if (v.status.textContent !== message) v.status.textContent = message;
     if (here && (!v.root.contains(document.activeElement) || document.activeElement.disabled)) restoreFocus(v, here);
   }
-  function submit(v, action) {
+  function clearTicket(v) {
+    const p = v.sent?.preview;
+    if (p) { p.ghost.remove(); p.slot.top.classList.remove("bg-lifted"); }
+    v.sent = null;
+  }
+  function submit(v, action, dropped) {
     if (!fresh(v)) return;
     const g = v.match.game;
     if (action.type === "roll") {
@@ -234,9 +239,16 @@ globalThis.BackgammonBoard = (() => {
         !legal.some(m => m.from === action.from && m.to === action.to && m.die === action.die))) return;
     }
     const ticket = v.sent = {};
+    if (dropped) {
+      const {ghost, slot} = dropped;
+      ghost.classList.remove("bg-native-ghost");
+      slot.top.classList.add("bg-lifted");
+      v.air.append(ghost);
+      ticket.preview = {ghost, slot, action, seat: g.current};
+    }
     v.from = v.to = v.die = null;
     sync(v);
-    const retry = () => { if (active === v && v.sent === ticket) { v.sent = null; sync(v); } };
+    const retry = () => { if (active === v && v.sent === ticket) { clearTicket(v); sync(v); } };
     try {
       const result = v.send(action);
       if (result?.then) {
@@ -245,9 +257,9 @@ globalThis.BackgammonBoard = (() => {
       }
     } catch (err) { retry(); throw err; }
   }
-  function land(v, to) {
+  function land(v, to, dropped) {
     const faces = unique(routes(v, to).map(m => m.die));
-    if (faces.length === 1) submit(v, {type: "move", from: v.from, to, die: faces[0]});
+    if (faces.length === 1) submit(v, {type: "move", from: v.from, to, die: faces[0]}, dropped);
     else if (faces.length) { v.to = to; sync(v); }
   }
   function useDie(v, face) {
@@ -306,6 +318,7 @@ globalThis.BackgammonBoard = (() => {
     drag = null;
     d.abort.abort();
     if (d.capture?.hasPointerCapture?.(d.id)) d.capture.releasePointerCapture(d.id);
+    d.slot.b.removeAttribute("draggable");
     d.ghost?.remove();
     d.slot.top?.classList.remove("bg-lifted");
     d.hot?.removeAttribute("data-bg-over");
@@ -315,18 +328,31 @@ globalThis.BackgammonBoard = (() => {
       sync(d.v);
     }
   }
-  function dropTarget(v, x, y) {
+  function dropTarget(d, x, y) {
+    const v = d.v;
     const el = document.elementFromPoint?.(x, y);
     if (!el || !v.root.contains(el)) return null;
-    const direct = el.closest("[data-bg-loc],[data-bg-pick]");
-    if (direct) return direct.hasAttribute("data-bg-target") || direct.dataset.bgPick === "to" ? direct : null;
-    // Let the lip of the central well count, without snapping across an illegal point.
-    if (!v.field.contains(el) || el.closest("button")) return null;
-    for (const b of v.field.querySelectorAll("[data-bg-target]")) {
-      const r = b.getBoundingClientRect();
-      if (x >= r.left && x <= r.right && y >= r.top - 8 && y <= r.bottom + 8) return b;
+    const control = el.closest("button");
+    if (control && !control.hasAttribute("data-bg-loc")) return control.dataset.bgPick === "to" ? control : null;
+    if (!v.field.parentElement.contains(el)) return null;
+    const field = v.field.getBoundingClientRect();
+    x -= field.left; y -= field.top;
+    const under = d.bounds.find(r => x >= r.left && x < r.right && y >= r.top && y < r.bottom);
+    if (under?.target) return under.b;
+    if (under && (under.b === d.slot.b || under.i === BAR || under.i === OFF || Number(under.b.dataset.bgCount))) return null;
+    // The visible checker sits above a finger. Accept its edge, but never cross
+    // an entire point or guess between two equally close legal destinations.
+    let best = null, distance = Infinity, next = Infinity;
+    for (const r of d.bounds) {
+      if (!r.target) continue;
+      const dx = Math.max(r.left - x, x - r.right, 0);
+      const dy = Math.max(r.top - y, y - d.lift - r.bottom, 0);
+      if (dx > Math.min(d.touch ? 14 : 7, (r.right - r.left) * .38) || dy > (d.touch ? 14 : 8)) continue;
+      const delta = Math.hypot(dx, dy);
+      if (delta < distance) { next = distance; distance = delta; best = r.b; }
+      else next = Math.min(next, delta);
     }
-    return null;
+    return next - distance > 2 ? best : null;
   }
   function pointerDown(v, e) {
     if (drag || e.isPrimary === false || e.button !== 0) return;
@@ -335,36 +361,39 @@ globalThis.BackgammonBoard = (() => {
     if (!handle || handle.disabled || !fresh(v)) return;
     const slot = slotFor(v, Number(handle.dataset.bgLoc ?? handle.dataset.bgValue), v.match.game.current);
     if (!slot?.top) return;
-    const d = drag = {v, slot, id: e.pointerId, x: e.clientX, y: e.clientY, abort: new AbortController(),
+    const d = drag = {v, slot, id: e.pointerId, x: e.clientX, y: e.clientY, touch: e.pointerType === "touch", abort: new AbortController(),
       beforeFrom: v.from, beforeTo: v.to, moved: false};
     const opts = {signal: d.abort.signal, capture: true};
+    slot.b.draggable = handle === slot.b && e.pointerType === "mouse";
     function capture(n) {
       try { n.setPointerCapture(d.id); d.capture = n; } catch { /* Window still tracks the pointer. */ }
     }
     capture(handle);
+    function lift() {
+      if (d.moved) return;
+      d.moved = eatClick = true;
+      stopMotion(v);
+      // Selecting a From chip replaces it with To chips. Keep capture on the board.
+      if (handle !== slot.b) capture(slot.b);
+      v.from = slot.i; v.to = null;
+      sync(v);
+      const field = v.field.getBoundingClientRect();
+      d.bounds = [...v.slots.values()].map(({b, i}) => {
+        const r = b.getBoundingClientRect();
+        return {b, i, target: b.hasAttribute("data-bg-target"), left: r.left - field.left,
+          right: r.right - field.left, top: r.top - field.top, bottom: r.bottom - field.top};
+      });
+      d.size = Math.max(slot.top.getBoundingClientRect().width, d.touch ? 28 : 0);
+      d.lift = d.touch ? Math.min(18, d.size * .5) : 0;
+      d.ghost = checker(v.match.game.current);
+      d.ghost.classList.add("bg-ghost");
+      d.ghost.style.width = d.size + "px";
+      slot.top.classList.add("bg-lifted");
+      v.air.append(d.ghost);
+      v.root.classList.add("bg-dragging");
+    }
     function aim(ev) {
-      if (ev.pointerId !== d.id || drag !== d) return;
-      if (!fresh(v)) { eatClick = true; stopDrag(true); return; }
-      if (!d.moved) {
-        if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < (e.pointerType === "touch" ? 8 : 5)) return;
-        d.moved = eatClick = true;
-        stopMotion(v);
-        // The From chip is replaced by To chips; transfer capture to its stable point first.
-        if (handle !== slot.b) capture(slot.b);
-        v.from = slot.i; v.to = null;
-        sync(v);
-        const r = slot.top.getBoundingClientRect();
-        d.size = Math.max(r.width, e.pointerType === "touch" ? 26 : 0);
-        d.lift = e.pointerType === "touch" ? Math.min(22, d.size * .65) : 0;
-        d.ghost = checker(v.match.game.current);
-        d.ghost.classList.add("bg-ghost");
-        d.ghost.style.width = d.size + "px";
-        slot.top.classList.add("bg-lifted");
-        v.air.append(d.ghost);
-        v.root.classList.add("bg-dragging");
-      }
-      if (ev.cancelable) ev.preventDefault();
-      const r = v.air.getBoundingClientRect(), hot = dropTarget(v, ev.clientX, ev.clientY);
+      const r = v.air.getBoundingClientRect(), hot = dropTarget(d, ev.clientX, ev.clientY);
       d.ghost.style.transform = "translate(" + (ev.clientX - r.left - d.size / 2) + "px," + (ev.clientY - r.top - d.size / 2 - d.lift) + "px)";
       if (hot !== d.hot) {
         d.hot?.removeAttribute("data-bg-over");
@@ -372,20 +401,57 @@ globalThis.BackgammonBoard = (() => {
         d.hot = hot;
       }
     }
-    window.addEventListener("pointermove", aim, {...opts, passive: false});
-    window.addEventListener("pointerup", ev => {
-      if (ev.pointerId !== d.id) return;
-      aim(ev);
-      if (drag !== d) return;
+    function finish() {
       const hot = d.hot;
-      if (!d.moved && document.elementFromPoint && !handle.contains(document.elementFromPoint(ev.clientX, ev.clientY))) eatClick = true;
       stopDrag(!hot);
-      if (d.moved && hot && fresh(v)) land(v, Number(hot.dataset.bgLoc ?? hot.dataset.bgValue));
+      if (hot && fresh(v)) land(v, Number(hot.dataset.bgLoc ?? hot.dataset.bgValue), d);
+    }
+    function cancel() { if (drag === d) { eatClick = true; stopDrag(true); } }
+    function pointer(ev) {
+      if (ev.pointerId !== d.id || d.native || drag !== d) return;
+      const up = ev.type === "pointerup";
+      if (!fresh(v) || (!up && ev.pointerType === "mouse" && !ev.buttons)) { cancel(); return; }
+      if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < (d.touch ? 5 : 3)) {
+        if (up) {
+          if (!handle.contains(document.elementFromPoint(ev.clientX, ev.clientY))) eatClick = true;
+          stopDrag(false);
+        }
+        return;
+      }
+      lift(); aim(ev);
+      if (ev.cancelable) ev.preventDefault();
+      if (up) finish();
+    }
+    window.addEventListener("pointermove", pointer, {...opts, passive: false});
+    window.addEventListener("pointerup", pointer, opts);
+    const interrupted = ev => { if (!d.native && ev.pointerId === d.id) cancel(); };
+    window.addEventListener("pointercancel", interrupted, opts);
+    window.addEventListener("pointerdown", ev => { if (ev.pointerId !== d.id) cancel(); }, opts);
+    handle.addEventListener("contextmenu", ev => ev.preventDefault(), opts);
+    // Desktop browsers may switch from pointer events to native drag events mid-gesture.
+    handle.addEventListener("dragstart", ev => {
+      if (!slot.b.draggable || !ev.dataTransfer || !fresh(v)) { ev.preventDefault(); return; }
+      d.native = true; lift();
+      slot.top.classList.remove("bg-lifted");
+      d.ghost.classList.add("bg-native-ghost");
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData("application/x-kevins-games-backgammon", slot.b.dataset.bgKey);
+      ev.dataTransfer.setDragImage(slot.top, d.size / 2, d.size / 2);
     }, opts);
-    const cancel = ev => { if (ev.pointerId === d.id) { eatClick = true; stopDrag(true); } };
-    window.addEventListener("pointercancel", cancel, opts);
+    window.addEventListener("dragover", ev => {
+      if (!d.native) return;
+      if (!fresh(v)) { cancel(); return; }
+      aim(ev);
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = d.hot ? "move" : "none";
+      if (d.hot) ev.preventDefault();
+    }, opts);
+    window.addEventListener("drop", ev => {
+      if (!d.native || !fresh(v)) { if (d.native) cancel(); return; }
+      ev.preventDefault(); aim(ev); finish();
+    }, opts);
+    window.addEventListener("dragend", cancel, opts);
     for (const n of new Set([handle, slot.b])) n.addEventListener("lostpointercapture", ev => {
-      if (n === d.capture) cancel(ev);
+      if (n === d.capture) interrupted(ev);
     }, opts);
     window.addEventListener("keydown", ev => {
       if (ev.key === "Escape") { ev.preventDefault(); eatClick = true; stopDrag(true); }
@@ -442,6 +508,7 @@ globalThis.BackgammonBoard = (() => {
   }
   function dispose(v) {
     stopDrag(false);
+    clearTicket(v);
     v.abort.abort();
     stopMotion(v);
     v.root.remove();
@@ -455,7 +522,7 @@ globalThis.BackgammonBoard = (() => {
     if (old && old.board === board && old.stamp === key && old.root.parentNode === board) {
       if (!canMove && old.canMove) { eatClick = true; stopDrag(true); }
       // A fresh enabled host paint re-arms a void callback, including after a rejected action.
-      if (!old.sent?.pending || !old.canMove && canMove) old.sent = null;
+      if (!old.sent?.pending || !old.canMove && canMove) clearTicket(old);
       Object.assign(old, {match, canMove, send});
       sync(old);
       if (enabled(old) && document.activeElement === old.root) restoreFocus(old, "board");
@@ -465,7 +532,10 @@ globalThis.BackgammonBoard = (() => {
     const sameTable = old && old.board === board && old.gameKey === gameKey(match);
     const here = old?.root.contains(document.activeElement) ? document.activeElement.dataset.bgKey || "board" : null;
     const travel = sameTable && last?.type === "move" && motionOK(old);
-    const start = travel ? departure(old, last.from, last.seat) : null;
+    const p = old?.sent?.preview;
+    const ownDrop = travel && p && last.seat === p.seat && last.from === p.action.from &&
+      last.to === p.action.to && last.die === p.action.die;
+    const start = travel ? (ownDrop ? p.ghost.getBoundingClientRect() : departure(old, last.from, last.seat)) : null;
     const hit = travel && last.hit ? departure(old, last.to, 1 - last.seat) : null;
     if (old) { eatClick = true; dispose(old); }
     const v = active = {board, match, send, canMove, stamp: key, gameKey: gameKey(match), near: nearSeat(match),
