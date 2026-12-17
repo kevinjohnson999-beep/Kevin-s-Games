@@ -43,25 +43,18 @@
 .sol-slot { display:grid; place-items:center; background:#174c41; border:1px dashed #8cb19e; color:#a8cbaf; }
 .sol-slot .sol-empty-suit { font:400 2rem/1 Georgia,serif; opacity:.8; }
 .sol-slot small { position:absolute; bottom:7%; font:650 .76rem/1.1 system-ui,sans-serif; }
-/* A card's corners and pips must paint with its paper, below the next card. */
-.sol-card { isolation:isolate; overflow:hidden; background:var(--cream,#fffdf6); color:#20342f; box-shadow:0 2px 3px #063c3266; touch-action:none; }
+/* Keep the rank and suit together with their paper, below the next card. */
+.sol-card { container-type:inline-size; isolation:isolate; overflow:hidden; background:var(--cream,#fffdf6); color:#20342f; box-shadow:0 2px 3px #063c3266; touch-action:none; }
 .sol-card:disabled { opacity:1; }
 .sol-card[data-from]:enabled { cursor:grab; }
 .sol-card[data-from] > * { pointer-events:none; }
 .sol-dragging,.sol-dragging .sol-card[data-from]:enabled { cursor:grabbing; }
 .sol-col.sol-hover { background:#ecf6cd15; border-radius:4px; }
-.sol-card.sol-red { color:#ad3045; }
-.sol-corner { position:absolute; z-index:1; top:4%; left:6%; font:700 1.25rem/1 Georgia,serif; }
-.sol-corner.mirrored { top:auto; left:auto; right:6%; bottom:4%; transform:rotate(180deg); }
-.sol-pips { position:absolute; inset:22% 19%; font:normal 1.18rem/1 Georgia,serif; }
-.sol-pips i { position:absolute; font-style:normal; transform:translate(-50%,-50%); }
-.sol-pips i.sol-invert { transform:translate(-50%,-50%) rotate(180deg); }
-.sol-medal { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:56%; aspect-ratio:4/5;
-  display:grid; place-items:center; border:1px solid currentColor; outline:1px solid currentColor; outline-offset:2px;
-  border-radius:45%; color:inherit; font:700 2rem/1 Georgia,serif; }
-.sol-medal.court { background:#f5ead1; }
-.sol-medal b { font:inherit; }
-.sol-medal small { position:absolute; bottom:9%; font:normal .78rem/1 Georgia,serif; }
+.sol-card.sol-red { color:#c43145; }
+.sol-corner { position:absolute; top:min(4%,4px); left:6%; font:700 1.375rem/1 "Times New Roman",Times,serif; }
+.sol-corner.mirrored { top:auto; left:auto; right:6%; bottom:min(4%,4px); transform:rotate(180deg); }
+.sol-suit { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  font:400 1.75rem/1 "Times New Roman",Times,serif; font-size:64cqi; }
 .sol-backcard {
   background-color:#963d4c; border:2px solid #fcf8ec; box-shadow:inset 0 0 0 1px #753846,0 2px 3px #073c3266;
   background-image:repeating-linear-gradient(44deg,transparent 0 4px,#f2d6ba69 4.5px 5px,transparent 5.5px 9px),
@@ -80,7 +73,8 @@
 .sol-layer:not(:last-child) > .sol-card { position:absolute; left:0; top:0; }
 .sol-waste { display:flex; align-items:flex-start; }
 .sol-waste > * { width:calc((100% - var(--gap))/2); flex:none; }
-.sol-waste > :not(:first-child) { margin-left:calc((var(--gap) - 100%)/2 + 20%); }
+/* Fan three cards across the full two columns so both digits of a ten stay visible. */
+.sol-waste > :not(:first-child) { margin-left:calc((3 * var(--gap) - 100%) / 4); }
 .sol-waste .sol-preview { pointer-events:none; }
 .sol-table button:focus-visible { outline:3px solid var(--accent); outline-offset:1px; }
 .sol-board .sol-selected,.sol-board .sol-hint-card { outline:3px solid var(--accent); outline-offset:-3px; }
@@ -128,10 +122,7 @@
   #solFinish:not([hidden]) + .sol-actions { width:100%; }
   #solFinish:not([hidden]) + .sol-actions button { flex:auto; }
   .sol-card,.sol-slot { border-radius:4px; }
-  .sol-corner { font-size:1.03rem; }
-  .sol-pips { font-size:.74rem; }
-  .sol-medal { font-size:1.3rem; }
-  .sol-medal small { font-size:.58rem; bottom:4%; }
+  .sol-corner { font-size:1.15rem; }
   .sol-slot .sol-empty-suit,.sol-recycle { font-size:1.55rem; }
   .sol-columns { margin-top:13px; padding-top:13px; }
   .sol-backmark i { font-size:.6rem; }
@@ -142,5 +133,5 @@
   .sol-toolbar { gap:3px; }
   .sol-variant { font-size:.83rem; gap:4px; }
   .sol-actions button { padding-inline:5px; }
-  .sol-corner { font-size:.92rem; }
+  .sol-corner { font-size:1.03rem; }
 }

@@ -60,7 +60,12 @@
   border-bottom:1px solid var(--r500-line);
 }
 .r500-kicker,.r500-goal span { font-size:.75rem; font-weight:700; color:var(--r500-muted); text-transform:uppercase; }
-.r500-banner h2 { margin-top:2px; font-size:1.45rem; line-height:1.14; }
+.r500-instructions { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; row-gap:2px; }
+.r500-instructions > :is(h2,span) { grid-area:2 / 1; font:700 1.45rem/1.14 Georgia,serif; }
+.r500-instructions > span { visibility:hidden; }
+@container r500 (max-width:22rem) {
+  .r500-instructions > :is(h2,span) { font-size:1.25rem; }
+}
 .r500-goal { display:grid; justify-items:end; padding-inline-start:14px; border-inline-start:1px solid var(--r500-line); }
 .r500-goal b { color:var(--r500-gold); font:700 1.55rem/1 Georgia,serif; }
 .r500-layout,.r500-main { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; min-width:0; }
@@ -138,15 +143,12 @@
 .r500-surface button.r500-hand-card { position:relative; flex:none; width:var(--r500-hand-w); }
 .r500-surface [data-r500-drag]:not(.r500-pile-card) { touch-action:none; }
 .r500-surface [data-r500-drag]:enabled { cursor:grab; }
-.r500-surface .sol-card { display:block; container-type:inline-size; width:100%; touch-action:inherit; pointer-events:none; }
+.r500-surface .sol-card { display:block; width:100%; touch-action:inherit; pointer-events:none; }
 /* The paper lifts vertically on touch; its numbered label still scrolls the spread. */
 .r500-surface [data-r500-drag="pile"] > .sol-card { pointer-events:auto; touch-action:none; }
 .r500-surface [data-r500-drag="pile"] > .sol-card > * { pointer-events:none; }
 .r500-surface .sol-card:not(.sol-backcard) { background:var(--r500-paper); opacity:1; }
-.r500-surface .sol-corner { font-size:clamp(.72rem,28cqi,1.35rem); }
-.r500-surface .sol-pips { inset:23% 19%; font-size:clamp(.48rem,20cqi,1.06rem); }
-.r500-surface .sol-medal { font-size:clamp(.8rem,37cqi,1.85rem); }
-.r500-surface .sol-medal small { font-size:clamp(.42rem,15cqi,.76rem); }
+.r500-surface .sol-corner { font-size:clamp(.8rem,32cqi,1.5rem); }
 .r500-surface .sol-backmark i { font-size:clamp(.4rem,16cqi,.8rem); }
 .r500-surface button[aria-pressed="true"] > .sol-card {
   outline:3px solid var(--r500-gold); outline-offset:0; box-shadow:0 3px 5px #10362d;

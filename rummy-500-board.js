@@ -69,16 +69,25 @@ globalThis.Rummy500Board = (() => {
     if (detail != null) row.append(node("span", "r500-detail", detail));
     return row;
   }
+  function turnText(s, seat, phase) {
+    const who = seat === s.seat ? "Your turn" : pname(s.v, seat) + "'s turn";
+    return who + (phase === "draw" ? " to draw" : " to meld or discard");
+  }
   function phaseText(s) {
     const v = s.v;
     if (v.roundPending) return "Hand complete";
     if (!v.started) return v.roundResult ? "Match complete" : "Waiting for players";
-    const who = turn(s) ? "Your turn" : pname(v, v.current) + "'s turn";
-    return who + (v.phase === "draw" ? " to draw" : " to meld or discard");
+    return turnText(s, v.current, v.phase);
   }
   function banner(s) {
-    const head = node("header", "r500-banner"), left = node("div"), goal = node("div", "r500-goal");
+    const head = node("header", "r500-banner"), left = node("div", "r500-instructions"), goal = node("div", "r500-goal");
     left.append(node("p", "r500-kicker", "Hand " + s.v.round), node("h2", null, phaseText(s)));
+    // Share one grid cell with each player's longest prompt so wrapping never moves the piles.
+    s.v.players.forEach((_, seat) => {
+      const measure = node("span", null, turnText(s, seat, "play"));
+      measure.setAttribute("aria-hidden", "true");
+      left.append(measure);
+    });
     goal.append(node("span", null, "First to"), node("b", null, s.v.target));
     head.append(left, goal); return head;
   }
