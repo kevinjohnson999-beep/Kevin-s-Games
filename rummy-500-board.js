@@ -167,6 +167,18 @@ globalThis.Rummy500Board = (() => {
     list.splice(list.indexOf(target) + Number(after), 0, id); s.order = list; s.sort = "manual";
     paint(s, "hand-" + id);
   }
+  function selectionNote(s, available) {
+    const picked = s.selected;
+    if (!picked.size) return "";
+    if (!turn(s)) return "Wait for your turn to meld.";
+    if (phase(s, "draw")) return "Draw a card before melding.";
+    if (available.length || picked.size === 1) return "";
+    const remaining = s.v.hand.filter(c => !picked.has(c));
+    if (remaining.length === 1 && !s.v.legal.discards.includes(remaining[0]))
+      return "You can't leave the discard you just picked up as your only card.";
+    return picked.size < 3 ? "A new meld needs at least three cards." :
+      "A new meld needs matching ranks or consecutive cards of one suit.";
+  }
   function rack(s) {
     const v = s.v, hand = group("section", "r500-hand", "Your hand"); hand.dataset.r500Drop = "hand";
     const head = heading("Your hand", plural(s.order.length)), sort = node("select", "r500-sort");
@@ -189,23 +201,27 @@ globalThis.Rummy500Board = (() => {
     }
     hand.append(list);
     const picked = s.selected, available = plays(s, picked), one = picked.size === 1 ? [...picked][0] : null;
-    const summary = node("div", "r500-selection");
-    summary.append(node("span", null, picked.size ? picked.size + " selected" : "No cards selected"));
-    if (picked.size) summary.append(button(s, "clear", "Clear", () => {
+    const actions = node("div", "r500-selection r500-actions"), canPlay = phase(s, "play");
+    actions.append(node("span", null, picked.size ? picked.size + " selected" : "No cards selected"));
+    if (canPlay || picked.size) {
+      const fresh = available.find(p => p.meld === null);
+      const add = button(s, "new", "New meld", () => play(s, fresh), s.opts.busy || !fresh, "r500-command r500-primary");
+      add.dataset.r500Drop = "new"; actions.append(add);
+    }
+    if (picked.size) actions.append(button(s, "clear", "Clear", () => {
       const first = [...picked][0]; picked.clear(); paint(s, "hand-" + first);
     }, s.opts.busy, "r500-link"));
-    hand.append(summary);
-    if (!phase(s, "play")) return hand;
-    const actions = node("div", "r500-actions"), fresh = available.find(p => p.meld === null);
-    const add = button(s, "new", "New meld", () => play(s, fresh), s.opts.busy || !fresh, "r500-command r500-primary");
-    add.dataset.r500Drop = "new"; actions.append(add);
+    hand.append(actions);
+    const note = selectionNote(s, available);
+    if (note) hand.append(node("p", "r500-note", note));
+    if (!canPlay) return hand;
     for (const p of available.filter(p => p.meld !== null)) {
       const lay = button(s, "lay-" + p.meld, "Lay off on " + destination(v, p.meld), () => play(s, p), s.opts.busy);
       lay.dataset.r500Drop = "meld-" + p.meld; actions.append(lay);
     }
     const toss = button(s, "discard", "Discard", () => submit(s, {type: "discard", card: one}),
       s.opts.busy || !v.legal.discards.includes(one));
-    toss.dataset.r500Drop = "discard"; actions.append(toss); hand.append(actions);
+    toss.dataset.r500Drop = "discard"; actions.append(toss);
     if (one !== null && !v.legal.discards.includes(one)) hand.append(node("p", "r500-note", "This card cannot be discarded this turn."));
     return hand;
   }
@@ -304,7 +320,10 @@ globalThis.Rummy500Board = (() => {
     const stack = s.body.querySelector(".r500-river");
     if (stack) stack.scrollTop = pinned ? stack.scrollHeight : pos;
     const text = [phaseText(s), s.pile != null ? C.name(s.pile) + " selected" : "",
-      s.selected.size ? plural(s.selected.size) + " selected" : ""].filter(Boolean).join(". ");
+      s.selected.size ? plural(s.selected.size) + " selected" : "",
+      s.body.querySelector(".r500-hand .r500-note")?.textContent ||
+        (s.body.querySelector('[data-r500-key="new"]:enabled') ? "New meld available" : "")
+    ].filter(Boolean).join(". ");
     if (s.status.textContent !== text) s.status.textContent = text;
     const restore = focus || key || (old === s.root && s.bookmark);
     if (restore) {
@@ -516,7 +535,9 @@ globalThis.Rummy500Board = (() => {
     const before = prior && changed && active(v) && canMoveArt(s) ? positions(s) : null;
     s.v = v; s.opts = opts;
     if (!active(v) || prior?.current !== v.current || prior?.phase !== v.phase) {
-      s.selected.clear(); s.pile = s.use = null;
+      const ownDraw = active(v) && prior?.current === seat && v.current === seat && prior?.phase === "draw" && v.phase === "play";
+      if (!ownDraw) s.selected.clear();
+      s.pile = s.use = null;
     }
     const ids = active(v) && hasSeat(s) ? v.hand : [];
     s.order = [...s.order.filter(id => ids.includes(id)), ...ids.filter(id => !s.order.includes(id))];
