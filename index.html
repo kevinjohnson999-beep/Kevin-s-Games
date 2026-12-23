@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="./midnight.css" />
     <link rel="stylesheet" href="./spades.css" />
     <link rel="stylesheet" href="./farkle.css" />
+    <link rel="stylesheet" href="./high-five.css" />
     <link rel="stylesheet" href="./word-weave.css" />
   </head>
   <body>
@@ -149,6 +150,10 @@
           <strong>Farkle</strong><span id="fkShelfNote">2 to 4 players</span>
           <img src="./farkle-shelf.svg" width="80" height="64" alt="" />
         </button>
+        <button id="chooseHighFiveBtn" class="game-tile hf-shelf" type="button">
+          <strong>High Five</strong><span id="hfShelfNote">1 to 4 players</span>
+          <img src="./high-five-shelf.svg" width="80" height="64" alt="" />
+        </button>
         <button id="chooseWordWeaveBtn" class="game-tile ww-shelf" type="button">
           <strong>Word Weave</strong><span id="wwShelfNote">2 to 4 players</span>
           <img src="./word-weave-shelf.svg" width="80" height="64" alt="" />
@@ -253,6 +258,7 @@
         </header>
         <div id="ckGames" class="open-games-list"></div>
         <p id="ckHubStatus" class="hub-status" role="status"></p>
+        <button id="hfSolo" class="secondary-btn" type="button" hidden>Play solo</button>
         <button id="ckComputer" class="primary-btn" type="button">Play against computer</button>
         <button id="ckChallenge" class="secondary-btn" type="button" aria-haspopup="dialog">Challenge a friend</button>
         <button id="ckShared" class="secondary-btn" type="button" aria-haspopup="dialog">Play on one device</button>
@@ -283,6 +289,11 @@
             <p>Make your team's combined bid for 10 points per bid trick, or lose that amount if you fall short. Each extra trick adds a point and a bag. Every 10 bags costs 100 points.</p>
             <p>Nil earns 100 for taking no tricks or loses 100 otherwise. Down by 100 or more, you may bid Blind Nil before seeing your cards for double the stakes. Tricks taken on a failed Nil count as bags, not toward your partner's bid.</p>
             <p>The higher team score of at least 500 wins. A tie means another hand.</p>
+          </details>
+          <details id="hfRules" hidden><summary>Table rules</summary>
+            <p>Roll five dice up to three times per turn. Held dice stay put for the next roll. Score one unused box each turn, even if it earns zero.</p>
+            <p>Three positive scores in the same row earn a bonus of 8 points. Each player gets 12 turns. Highest total wins, and tied players share the win.</p>
+            <dl id="hfGuide"></dl>
           </details>
           <details id="wwRules" hidden><summary>Table rules</summary>
             <p>The first word covers the star (+3). Later words connect to the board. Each play runs across or down, without gaps. All words formed must be in the English word list.</p>
@@ -685,6 +696,8 @@
     <script src="./spades-board.js"></script>
     <script src="./farkle-rules.js"></script>
     <script src="./farkle-board.js"></script>
+    <script src="./high-five-rules.js"></script>
+    <script src="./high-five-board.js"></script>
     <script src="./word-weave-rules.js"></script>
     <script src="./word-weave-board.js"></script>
     <script src="./checkers.js"></script>

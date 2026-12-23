@@ -76,7 +76,7 @@ let currentDeviceResultId = null;
 let lastOfferedResult = null;
 let finishingResult = false;
 const seenDeviceResults = new Set();
-const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle",wordweave:"Word Weave"};
+const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle",wordweave:"Word Weave",highfive:"High Five"};
 let shelfOnlineTables = {}, shelfUnavailable = false, shelfListKey = null;
 let nextTurnOffer = null;
 
@@ -528,6 +528,7 @@ function chooseBoardGame(kind,selection=null) {
     (kind==="rummy500"&&(!globalThis.Rummy500Rules||!globalThis.Rummy500Board)) ||
     (kind==="spades"&&(!globalThis.SpadesRules||!globalThis.SpadesBoard)) ||
     (kind==="farkle"&&(!globalThis.FarkleRules||!globalThis.FarkleBoard||!globalThis.MidnightBoard?.face)) ||
+    (kind==="highfive"&&(!globalThis.HighFiveRules||!globalThis.HighFiveBoard||!globalThis.MidnightBoard?.face)) ||
     (kind==="wordweave"&&(!globalThis.WordWeaveRules||!globalThis.WordWeaveBoard)) ||
     (kind==="midnight"&&(!globalThis.MidnightRules||!globalThis.MidnightBoard))){
     showLobby();
@@ -567,7 +568,7 @@ function shelfTurnRows(onlineTables=shelfOnlineTables) {
     for(const {table,mode} of globalThis.CheckersUI?.savedShelfTables(boardOptions(kind))||[])add(kind,mode,table.id,table);
   }
   return [...games.values()].filter(({t})=>isShelfTurn(t,now)).map(({key,kind,mode,id,t})=>({
-    key,kind,mode,id,opponents:t.players.filter((_,i)=>kind==="spades"?i%2!==t.seat%2:i!==t.seat).map(p=>p.name).join(", "),
+    key,kind,mode,id,opponents:mode==="solo"?"Solo game":t.players.filter((_,i)=>kind==="spades"?i%2!==t.seat%2:i!==t.seat).map(p=>p.name).join(", "),
     round:t.round||1,due:t.turnDeadline||null,updated:t.updated||0
   })).sort((a,b)=>(a.due??Infinity)-(b.due??Infinity)||b.updated-a.updated||a.key.localeCompare(b.key));
 }
@@ -650,7 +651,7 @@ function placeNextTurnOffer() {
 
 function presentNextTurn(offer,row) {
   offer.next=row;
-  els.nextTurnMatch.textContent="Your turn in "+shelfGameNames[row.kind]+" against "+row.opponents+".";
+  els.nextTurnMatch.textContent="Your turn in "+shelfGameNames[row.kind]+(row.mode==="solo"?" (solo)":" against "+row.opponents)+".";
   els.nextTurnError.hidden=true;els.switchTable.disabled=false;
   placeNextTurnOffer();
 }
@@ -3237,7 +3238,7 @@ els.stayAtTable.addEventListener("click",dismissNextTurn);
 els.switchTable.addEventListener("click",switchToNextTurn);
 els.nextTurnDialog.addEventListener("cancel",event=>{event.preventDefault();dismissNextTurn();});
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
-for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"],["#chooseR500Btn","rummy500"],["#chooseMidnightBtn","midnight"],["#chooseSpadesBtn","spades"],["#chooseFarkleBtn","farkle"],["#chooseWordWeaveBtn","wordweave"]])
+for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"],["#chooseR500Btn","rummy500"],["#chooseMidnightBtn","midnight"],["#chooseSpadesBtn","spades"],["#chooseFarkleBtn","farkle"],["#chooseWordWeaveBtn","wordweave"],["#chooseHighFiveBtn","highfive"]])
   document.querySelector(selector)?.addEventListener("click",()=>chooseBoardGame(kind));
 els.myTurnShelf.addEventListener("toggle",()=>{
   if(els.myTurnShelf.open && shelfVisible()){renderMyTurns();if(club?.user)club.refresh();}
