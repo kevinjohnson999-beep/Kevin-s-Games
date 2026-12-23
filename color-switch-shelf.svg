@@ -3,19 +3,17 @@
     <g transform="rotate(-20 28 48)">
       <rect x="9" y="10" width="32" height="45" rx="4" fill="#ec4664"/>
       <rect x="12" y="13" width="26" height="39" rx="2" fill="none" stroke="#fff1e3"/>
-      <path d="m17 16 3 4-3 4-3-4z" fill="#fff" stroke="none"/>
+      <text x="14" y="25" font-family="system-ui,sans-serif" font-weight="800" font-size="12" fill="#fff" stroke="none">3</text>
     </g>
     <g transform="rotate(-3 41 47)">
       <rect x="23" y="5" width="32" height="46" rx="4" fill="#ffbf3e"/>
       <rect x="26" y="8" width="26" height="40" rx="2" fill="none" stroke="#fffde7"/>
-      <path d="m32 10 1.6 3.2 3.4.6-2.5 2.4.6 3.5-3.1-1.6-3.1 1.6.6-3.5-2.5-2.4 3.4-.6Z" fill="#774205" stroke="none"/>
+      <text x="28" y="20" font-family="system-ui,sans-serif" font-weight="800" font-size="12" fill="#774205" stroke="none">5</text>
     </g>
     <g transform="rotate(16 49 46)">
       <rect x="37" y="10" width="33" height="46" rx="4" fill="#1b60cf"/>
       <rect x="40" y="13" width="27" height="40" rx="2" fill="none" stroke="#badafc"/>
-      <g fill="white" stroke="none"><circle cx="45" cy="18" r="2.5"/><circle cx="62" cy="48" r="2.5"/>
-        <path d="M46 23h15v4l-8 16h-6l9-15H46Z"/>
-      </g>
+      <path fill="white" stroke="none" d="M46 23h15v4l-8 16h-6l9-15H46Z"/>
     </g>
   </g>
 </svg>
