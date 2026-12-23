@@ -27,6 +27,7 @@
     <link rel="stylesheet" href="./wild-ladder.css" />
     <link rel="stylesheet" href="./word-weave.css" />
     <link rel="stylesheet" href="./fleet-hunt.css" />
+    <link rel="stylesheet" href="./color-switch.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -151,6 +152,10 @@
         <button id="chooseWildLadderBtn" class="game-tile wl-shelf" type="button">
           <strong>7 Jacks</strong><span id="wlShelfNote">2 to 4 players</span>
           <img src="./wild-ladder-shelf.svg" width="80" height="64" alt="" />
+        </button>
+        <button id="chooseColorSwitchBtn" class="game-tile cs-shelf" type="button">
+          <strong>Color Switch</strong><span id="csShelfNote">2 to 4 players</span>
+          <img src="./color-switch-shelf.svg" width="80" height="64" alt="" />
         </button>
         <button id="chooseMidnightBtn" class="game-tile midnight-shelf-tile" type="button">
           <strong>1-4-24</strong><span id="midnightShelfNote">2 to 4 players</span>
@@ -311,6 +316,12 @@
           <button id="chDraw" type="button" class="secondary-btn" hidden>Claim draw</button>
           <button id="ckRematch" type="button" class="primary-btn" hidden>Rematch</button>
           <details id="ckLog"><summary>Move history</summary><ol id="ckMoves" reversed></ol></details>
+          <details id="csRules" hidden><summary>Table rules</summary>
+            <p>First to empty a six-card hand wins. Match the color, number or special symbol on either Sun or Moon. Each color has its own shape.</p>
+            <p>A number matching both piles makes a bridge. You may play one more card on the other pile if it fits. A bonus play cannot make another bridge.</p>
+            <p>A Prism fits either pile and sets its new color. Gift gives the next player one extra card. Turn reverses the order, or gives you another turn in a two-player game.</p>
+            <p>With no match, draw one. Play it if it fits, otherwise the turn passes. The last card wins immediately. If the deck cannot refill and everyone passes, the fewest cards wins.</p>
+          </details>
           <details id="fhRules" hidden><summary>Table rules</summary>
             <p>Each fleet has four ships, covering 4, 3, 3 and 2 squares. Ships may touch but cannot overlap. Both players deploy in turn, then the first player fires first.</p>
             <p>Fire once per turn, hit or miss. A cross marks a hit, a ring marks a miss. A ship sinks when all its squares are hit. Sink all four to win.</p>
@@ -757,6 +768,8 @@
     <script src="./word-weave-board.js"></script>
     <script src="./fleet-hunt-rules.js"></script>
     <script src="./fleet-hunt-board.js"></script>
+    <script src="./color-switch-rules.js"></script>
+    <script src="./color-switch-board.js"></script>
     <script src="./checkers.js"></script>
     <script src="./solitaire-rules.js"></script>
     <script src="./solitaire.js"></script>

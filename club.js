@@ -315,7 +315,7 @@ const GamesClub = (() => {
   return {get enabled(){return !deviceMode;},get user(){return user;},get match(){return match;},init,signin,signout,paintAuth,
     checkers:boardApi("checkers"),chess:boardApi("chess"),connectfour:boardApi("connectfour"),ginrummy:boardApi("ginrummy"),backgammon:boardApi("backgammon"),rummy500:boardApi("rummy500"),midnight:boardApi("midnight"),
     spades:boardApi("spades"),farkle:boardApi("farkle"),wordweave:boardApi("wordweave"),highfive:boardApi("highfive"),
-    wildladder:boardApi("wildladder"),fleethunt:boardApi("fleethunt"),
+    wildladder:boardApi("wildladder"),fleethunt:boardApi("fleethunt"),colorswitch:boardApi("colorswitch"),
     dashboard,refresh,openLists,setup,create,computer,move,quit,leave,acknowledgeResult,
     history:()=>api("tables/history").then(r=>r.tables),openTable:open,
     reviewed(){return match?storage("localStorage","getItem",keyForReview(match.id)):null;},
