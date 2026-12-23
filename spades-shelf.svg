@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 82 64" fill="none">
+  <defs>
+    <path id="pip" d="M0-15C-5-8-14-5-14 3a7 7 0 0 0 12 5c0 4-2 6-5 8H7c-3-2-5-4-5-8a7 7 0 0 0 12-5C14-5 5-8 0-15Z"/>
+    <pattern id="weave" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#923740"/><path d="M0 0l8 8m0-8L0 8" stroke="#e6a78d" stroke-width=".8"/>
+    </pattern>
+  </defs>
+  <g transform="translate(25 34) rotate(-22)">
+    <rect x="-17" y="-24" width="34" height="48" rx="3" stroke="#775452" fill="#fffdf5"/>
+    <rect x="-14" y="-21" width="28" height="42" rx="2" fill="url(#weave)"/>
+  </g>
+  <g transform="translate(42 30) rotate(-4)">
+    <rect x="-18" y="-25" width="36" height="50" rx="3" stroke="#a3997f" fill="#fffaf1"/>
+    <path d="M-10-11c-13-9-2-14 0-9 3-5 13 0 0 9Z" fill="#c43145"/>
+  </g>
+  <g transform="translate(56 33) rotate(16)">
+    <rect x="-18" y="-25" width="36" height="50" rx="3" fill="#fffdf6" stroke="#34564e" stroke-width="1.4"/>
+    <use href="#pip" fill="#16382f" transform="scale(.85)"/>
+    <path d="M-15-14l3.5-8 3.5 8m-5.8-2.5h4.6M15 14l-3.5 8L8 14m5.8 2.5H9.2" stroke="#16382f" stroke-width="1.45" stroke-linejoin="round"/>
+    <path d="M0-8 4 0 0 7-4 0Z" stroke="#e8c678"/>
+  </g>
+</svg>
