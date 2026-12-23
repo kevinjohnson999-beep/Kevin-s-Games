@@ -533,7 +533,20 @@ globalThis.CheckersUI=(()=>{
         row.append(node("strong",p.name),node("small",!ready?"In port":left+(left===1?" ship":" ships")));
         return row;
       }));
-      FleetHuntBoard.render(board,v,t.seat,{id:t.id,turn,canAct:!!myTurn()&&!busy,submit:a=>{
+      // Before either side has any intelligence, a local player can correct their
+      // layout without changing the computer's fleet, turn deadline or history.
+      const canEdit=match.mode==="cpu"&&myTurn()&&v.phase==="hunt"&&v.moves.every(m=>m.type==="deploy");
+      const saveFleet=canEdit?fleet=>action(async()=>{
+        if(!fleetTable()||match?.table!==t)return;
+        const saved=readLocal(t.id);
+        if(!saved||saved.table.version!==t.version)throw Error("The board has changed. Reopen this game.");
+        if(fleet.length!==R.ships.length||!fleet.every((s,i)=>R.fits(fleet,i,s)))throw Error("Check your ship positions.");
+        saved.game.fleets[t.seat]=fleet;
+        saved.table.version++;
+        saved.table.updated=Date.now();
+        write(saved);status("");receive(saved);
+      }):null;
+      FleetHuntBoard.render(board,v,t.seat,{id:t.id,turn,saveFleet,canAct:!!myTurn()&&!busy,submit:a=>{
         if(!busy&&fleetTable()&&myTurn()&&match?.table.id===t.id&&match.table.version===t.version)commitMove(a);
       }},change);
       el("ckMoves").replaceChildren(...v.moves.slice().reverse().map(m=>node("li",FleetHuntBoard.moveLabel(m,v))));
