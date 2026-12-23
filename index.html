@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="./midnight.css" />
     <link rel="stylesheet" href="./spades.css" />
     <link rel="stylesheet" href="./farkle.css" />
+    <link rel="stylesheet" href="./word-weave.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -147,6 +148,10 @@
         <button id="chooseFarkleBtn" class="game-tile fk-shelf" type="button">
           <strong>Farkle</strong><span id="fkShelfNote">2 to 4 players</span>
           <img src="./farkle-shelf.svg" width="80" height="64" alt="" />
+        </button>
+        <button id="chooseWordWeaveBtn" class="game-tile ww-shelf" type="button">
+          <strong>Word Weave</strong><span id="wwShelfNote">2 to 4 players</span>
+          <img src="./word-weave-shelf.svg" width="80" height="64" alt="" />
         </button>
         <button id="chooseSpadesBtn" class="game-tile sp-shelf" type="button">
           <strong>Spades</strong><span id="spShelfNote">Two teams of two</span>
@@ -278,6 +283,12 @@
             <p>Make your team's combined bid for 10 points per bid trick, or lose that amount if you fall short. Each extra trick adds a point and a bag. Every 10 bags costs 100 points.</p>
             <p>Nil earns 100 for taking no tricks or loses 100 otherwise. Down by 100 or more, you may bid Blind Nil before seeing your cards for double the stakes. Tricks taken on a failed Nil count as bags, not toward your partner's bid.</p>
             <p>The higher team score of at least 500 wins. A tie means another hand.</p>
+          </details>
+          <details id="wwRules" hidden><summary>Table rules</summary>
+            <p>The first word covers the star (+3). Later words connect to the board. Each play runs across or down, without gaps. All words formed must be in the English word list.</p>
+            <p>Each new word scores the values of its letters. A blank stands for one letter and is worth zero. Each covered bonus scores once, when first used.</p>
+            <p>Each extra word in a turn adds 4 points. Playing all seven letters adds 25.</p>
+            <p>Passing or exchanging tiles takes a turn. Two full rounds without a play end the game. Everyone loses the value of any unplayed letters. A player who empties their rack with the bag empty ends the game and collects those points. Highest score wins.</p>
           </details>
           <details id="fkRules" hidden><summary>Table rules</summary>
             <p>Only dice from the same roll can combine. Keep scoring dice and risk the turn total on another roll, or bank it and pass the turn. There is no minimum to bank.</p>
@@ -674,6 +685,8 @@
     <script src="./spades-board.js"></script>
     <script src="./farkle-rules.js"></script>
     <script src="./farkle-board.js"></script>
+    <script src="./word-weave-rules.js"></script>
+    <script src="./word-weave-board.js"></script>
     <script src="./checkers.js"></script>
     <script src="./solitaire-rules.js"></script>
     <script src="./solitaire.js"></script>
