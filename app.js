@@ -144,6 +144,7 @@ const els = {
   roomPanel: document.querySelector("#roomPanel"),
   scoresPanel: document.querySelector("#scoresPanel"),
   tableLeaveBtn: document.querySelector("#tableLeaveBtn"),
+  dominoQuitBtn: document.querySelector("#dominoQuitBtn"),
   tableQuitBtn: document.querySelector("#tableQuitBtn"),
   resultQuitBtn: document.querySelector("#resultQuitBtn"),
   handoffQuitBtn: document.querySelector("#handoffQuitBtn"),
@@ -2284,6 +2285,7 @@ function render(message = "", publish = true) {
   endTileGesture(false);
   const player = currentPlayer() || state.players[0];
   els.appShell.classList.toggle("setup-only", !state.started && !tileArrival && !state.rematchAvailable && !state.quitBy);
+  if (els.dominoQuitBtn) els.dominoQuitBtn.hidden = !state.started;
   els.roundLabel.textContent = state.started
     ? `Round ${state.roundPending ? state.round - 1 : state.round}`
     : state.players.length
@@ -3268,7 +3270,7 @@ els.turnHistory.addEventListener("toggle", renderTurnHistory);
 els.historyRound.addEventListener("change", renderTurnHistory);
 els.tableDialog.addEventListener("close", restoreRoomPanel);
 els.tableLeaveBtn.addEventListener("click", resetToSetup);
-for (const button of [els.tableQuitBtn, els.resultQuitBtn, els.handoffQuitBtn]) button.addEventListener("click", requestQuitGame);
+for (const button of [els.dominoQuitBtn, els.tableQuitBtn, els.resultQuitBtn, els.handoffQuitBtn]) button?.addEventListener("click", requestQuitGame);
 els.keepPlayingBtn.addEventListener("click", () => els.quitDialog.close());
 els.confirmQuitBtn.addEventListener("click", confirmQuitGame);
 els.quitDialog.addEventListener("cancel", event => { if (els.confirmQuitBtn.disabled) event.preventDefault(); });

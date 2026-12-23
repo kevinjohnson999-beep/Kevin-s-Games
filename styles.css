@@ -282,7 +282,6 @@ button:disabled {
 }
 
 .app-shell:not(.setup-only) #leaveComputerBtn,
-.app-shell:not(.setup-only) #tableDetailsBtn,
 .setup-only #cancelSetupBtn {
   display: block;
   width: 100%;
@@ -1245,6 +1244,41 @@ input[type="email"] {
 .next-turn-slot:empty { display: none; }
 .next-turn-slot .next-turn-prompt { margin-block: 12px; padding: 12px 0; border-block: 1px solid var(--line); }
 button.quit-link { color: #8d352d; }
+.ck-game-head, .sol-head-inner { container: game-head / inline-size; flex-wrap: wrap; }
+.game-exits { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.game-exits button { white-space: nowrap; }
+.game-quit { min-width: 44px; border-color: #dcb9b3; background: #fffafa; }
+.game-quit:hover, .game-quit:focus-visible { background: #fce9e5; border-color: #ad574b; }
+.game-exits .game-quit span { display: inline; font: inherit; color: inherit; }
+.app-shell:not(.setup-only) .players-panel {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px;
+  container: roster / inline-size;
+}
+.players-panel .section-title, .players-panel .players-list, #leaveComputerBtn { grid-column: 1 / -1; }
+.app-shell:not(.setup-only) :is(#tableDetailsBtn, #dominoQuitBtn) {
+  display: block; grid-row: 2; min-width: 44px; padding: 0 4px; margin: 0 0 10px; font-size: .875rem;
+}
+@container roster (max-width: 31rem) {
+  #dominoQuitBtn span { display: none; }
+}
+@container roster (max-width: 12rem) {
+  .players-list .avatar { display: none; }
+  .players-list .player-row { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 3px; }
+  .players-list strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@container game-head (max-width: 28rem) {
+  .game-exits button:not(.ch-flip) { padding-inline: 9px; font-size: .9rem; }
+}
+@container game-head (max-width: 24rem) {
+  .game-exits .game-quit span { display: none; }
+  .game-exits.ch-head-actions { gap: 5px; }
+  #ckTableName { font-size: 1.38rem; }
+}
+@container game-head (max-width: 20.5rem) {
+  .game-exits button:not(.ch-flip) { padding-inline: 6px; font-size: .85rem; }
+  .game-exits .sol-back svg { display: none; }
+  #ckTableName { font-size: 1.17rem; }
+}
 .quit-confirm { background: #92392f; color: #fff; font-weight: 700; }
 .quit-confirm:disabled { opacity: .65; }
 .table-roster .player-row { grid-template-columns: 34px minmax(0, 1fr) auto; padding: 5px; }
@@ -1354,14 +1388,10 @@ button.quit-link { color: #8d352d; }
     font-variant-numeric: tabular-nums;
   }
 
-  .app-shell:not(.setup-only) #tableDetailsBtn {
-    display: block;
+  .app-shell:not(.setup-only) :is(#tableDetailsBtn, #dominoQuitBtn) {
     flex: none;
-    width: auto;
     margin: 0;
-    min-width: 44px;
     padding: 0 6px;
-    font-size: 0.875rem;
   }
 
   .table-area {

@@ -1,6 +1,7 @@
 globalThis.SolitaireUI = (() => {
   const el = id => document.getElementById(id);
   const table = el("solTable"), board = el("solBoard"), dialog = el("solDialog");
+  const quitDialog = el("solQuitDialog");
   const finishButton = el("solFinish");
   const R = globalThis.SolitaireRules, undoLimit = 64;
   const {face,back:backCard,signs,suits,name}=PlayingCards;
@@ -50,6 +51,7 @@ globalThis.SolitaireUI = (() => {
     if (!cfg) return;
     finishing=null; finishSteps=[]; board.inert=false;
     stopGesture(); stopMotion(); if (dialog.open) dialog.close();
+    if (quitDialog?.open) quitDialog.close();
     globalThis.GameAudio?.stop();
     cfg=game=selected=hintTarget=legal=selectionCache=null; ignoreClick=false;
     table.classList.add("hidden"); el("solRail").replaceChildren(); el("solColumns").replaceChildren();
@@ -125,6 +127,7 @@ globalThis.SolitaireUI = (() => {
     el("solProgress").textContent=s.foundations.reduce((sum,f)=>sum+f.length,0)+" / 52";
     el("solVariant").textContent="Draw "+s.draw; el("solUndo").disabled=!game.undo.length;
     const won=R.won(s); el("solHint").disabled=won || !!finishing; el("solResult").hidden=!won;
+    if (el("solQuit")) el("solQuit").hidden=won;
     board.inert=!!finishing;
     if (finishButton) {
       if (!finishing) finishSteps=R.finishPlan?.(s) || [];
@@ -520,7 +523,33 @@ globalThis.SolitaireUI = (() => {
     game=fresh(restart?game.initial:R.deal(draw)); selected=hintTarget=legal=null;
     dialog.close(); globalThis.GameAudio?.stop(); save(); render(); animateChange(null,"deal"); announce(restart?"Original deal restored.":"New hand dealt.");
   }
-  el("solBack").addEventListener("click",()=>{ if (cfg) { cfg.back(); el("chooseSolitaireBtn").focus({preventScroll:true}); } });
+  function returnToShelf() {
+    if (!cfg) return;
+    cfg.back();
+    el("chooseSolitaireBtn").focus({preventScroll:true});
+  }
+  el("solBack").addEventListener("click",returnToShelf);
+  el("solQuit")?.addEventListener("click",()=>{
+    if (!game || R.won(game.state) || dialog.open || quitDialog.open) return;
+    interrupt();
+    el("solQuitError").hidden=true;
+    quitDialog.showModal();
+  });
+  el("solKeep")?.addEventListener("click",()=>quitDialog.close());
+  el("solConfirmQuit")?.addEventListener("click",()=>{
+    if (!game || !quitDialog.open || R.won(game.state)) return;
+    const k=key(cfg);
+    try { localStorage.removeItem(k); }
+    catch {
+      if (!memory.has(k)) {
+        el("solQuitError").textContent="Couldn't clear this saved hand. Please try again.";
+        el("solQuitError").hidden=false;
+        return;
+      }
+    }
+    memory.delete(k);
+    returnToShelf();
+  });
   el("solUndo").addEventListener("click",undo); el("solHint").addEventListener("click",hint);
   finishButton?.addEventListener("click",autoFinish);
   for (const id of ["solNew","solAgain"]) el(id).addEventListener("click",newDeal);
@@ -536,7 +565,9 @@ globalThis.SolitaireUI = (() => {
     if (!cfg || (e.key!==key(cfg) && e.key!==null)) return;
     const saved=load(cfg);
     if (!saved) { cfg.back(); return; }
-    interrupt(); if (dialog.open) dialog.close(); game=saved; selected=hintTarget=legal=null;
+    interrupt(); if (dialog.open) dialog.close();
+    if (quitDialog?.open) quitDialog.close();
+    game=saved; selected=hintTarget=legal=null;
     render(); announce("Hand updated from another tab.");
   });
   return {open,hide,shelf};

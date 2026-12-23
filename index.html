@@ -188,7 +188,10 @@
     <main id="solTable" class="sol-table hidden" aria-label="Solitaire table">
       <header class="sol-header"><div class="sol-head-inner">
         <div><span>Kevin's Games</span><h1>Solitaire</h1></div>
-        <button id="solBack" type="button" class="secondary-btn sol-back"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
+        <div class="game-exits">
+          <button id="solBack" type="button" class="secondary-btn sol-back"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
+          <button id="solQuit" type="button" class="secondary-btn quit-link game-quit" aria-label="Quit game" aria-haspopup="dialog" hidden>Quit<span> game</span></button>
+        </div>
       </div></header>
       <div class="sol-layout">
         <div class="sol-toolbar">
@@ -215,6 +218,17 @@
         <p id="solSaveError" class="sol-warning" role="alert" hidden></p>
       </div>
     </main>
+    <dialog id="solQuitDialog" class="table-dialog" aria-labelledby="solQuitTitle" aria-describedby="solQuitDescription">
+      <div class="table-dialog-body quit-prompt">
+        <h2 id="solQuitTitle">Quit this game?</h2>
+        <p id="solQuitDescription">This clears your saved Solitaire hand on this device. You can't resume it.</p>
+        <p id="solQuitError" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button id="solKeep" type="button" class="secondary-btn" autofocus>Keep playing</button>
+          <button id="solConfirmQuit" type="button" class="primary-btn quit-confirm">Quit game</button>
+        </div>
+      </div>
+    </dialog>
     <dialog id="solDialog" class="table-dialog" aria-labelledby="solDialogTitle">
       <form id="solDealForm" class="table-dialog-body">
         <h2 id="solDialogTitle">New deal</h2>
@@ -269,9 +283,11 @@
     <main id="ckTable" class="ck-table hidden" aria-label="Checkers table">
       <div class="ck-layout">
         <header class="ck-game-head"><div><span>Kevin's Games</span><h1 id="ckTableName">Checkers</h1></div>
-          <div class="ch-head-actions"><button id="chFlip" type="button" class="secondary-btn ch-flip" aria-label="Flip board" title="Flip board" hidden>
+          <div class="ch-head-actions game-exits"><button id="chFlip" type="button" class="secondary-btn ch-flip" aria-label="Flip board" title="Flip board" hidden>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg>
-          </button><button id="ckBack" type="button" class="secondary-btn">Open games</button></div></header>
+          </button><button id="ckBack" type="button" class="secondary-btn">Open games</button>
+          <button id="ckQuit" type="button" class="secondary-btn quit-link game-quit" aria-label="Quit game" aria-haspopup="dialog" hidden>Quit<span> game</span></button>
+          </div></header>
         <div id="ckPlayers" class="ck-players"></div>
         <div id="ckBoard" class="ck-board" role="group" aria-label="Checkers board"></div>
         <section class="ck-controls" aria-label="Match details">
@@ -324,7 +340,6 @@
             <p>Once all your checkers are home, an exact die takes a checker off. A larger die can take off your farthest checker.</p>
             <p>A win is one point. If your opponent has taken nothing off, a gammon is worth two. If they also have a checker on the bar or in your home board, a backgammon is worth three. No doubling cube.</p>
           </details>
-          <button id="ckQuit" type="button" class="text-command quit-link" aria-haspopup="dialog">Resign game</button>
         </section>
       </div>
     </main>
@@ -428,6 +443,7 @@
           <div id="playersList" class="players-list"></div>
           <button id="tableDetailsBtn" class="secondary-btn" type="button" aria-label="Table details" aria-haspopup="dialog" aria-controls="tableDialog" title="Table details">Table</button>
           <button id="leaveComputerBtn" class="secondary-btn">Save and leave</button>
+          <button id="dominoQuitBtn" type="button" class="secondary-btn quit-link game-quit" aria-label="Quit game" aria-haspopup="dialog" hidden>Quit<span> game</span></button>
         </section>
 
         <section class="panel next-games">

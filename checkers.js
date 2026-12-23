@@ -134,7 +134,7 @@ globalThis.CheckersUI=(()=>{
         const m=readLocal(id);
         if(!m)throw Error("This saved game is no longer on this device.");
         if(m.table.version!==match.table.version)receive(m);
-        if(!motion&&computerTurn(m)){
+        if(!motion&&!dialog.open&&computerTurn(m)){
           await action(async stamp=>{
             const move=isChess?await ChessComputer.move(m.game,m.level):await R.botMove(m.game,m.level);
             if(!current(stamp))return;
@@ -410,6 +410,8 @@ globalThis.CheckersUI=(()=>{
       &&["discard","knock"].includes(last.type);
     const ginMoves=delta===1||pair?moves.slice(-delta):[];
     const finished=sameTable&&match.game.started&&!result.game.started;
+    if(finished)el("ckQuit").hidden=true;
+    if(dialog.open&&prompt==="quit"&&(finished||result.mode==="shared"&&result.table.version!==match.table.version))dialog.close();
     const partial=pick.length>1?pick:[];
     const standalone=isBackgammon||multiSeat();
     const canAnimate=!isGin&&!standalone&&!motion&&single&&(isFour||follows(last.path,partial));
@@ -501,6 +503,8 @@ globalThis.CheckersUI=(()=>{
     if(!match||motion)return;
     stopDrag();
     const g=match.game,t=match.table;
+    el("ckQuit").hidden=!g.started;
+    el("ckRematch").hidden=g.started;
     if(wordTable()){
       const v=online(match)?g:R.view(g,t.seat);
       el("ckPlayers").replaceChildren(...v.players.map((p,i)=>{
@@ -513,7 +517,7 @@ globalThis.CheckersUI=(()=>{
       }));
       const turn=v.started?(v.current===t.seat?"Your turn":v.players[v.current].name+"'s turn"):outcome(match);
       el("ckTurn").textContent=v.started?"Match details":turn;
-      el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!v.started;el("ckRematch").hidden=v.started;
+      el("chDraw").hidden=el("ckCancelMove").hidden=true;
       el("ckDue").hidden=!v.started||!t.turnDeadline;el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
       WordWeaveBoard.render(board,v,{id:t.id,version:t.version,turn,canAct:!!myTurn()&&!busy,submit:a=>{
         if(!busy&&wordTable()&&myTurn()&&match?.table.id===t.id&&match.table.version===t.version)commitMove(a);
@@ -524,7 +528,7 @@ globalThis.CheckersUI=(()=>{
     }
     if(isSpades){
       const v=online(match)?g:R.view(g,t.seat);
-      el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!v.started;el("ckRematch").hidden=v.started;
+      el("chDraw").hidden=el("ckCancelMove").hidden=true;
       el("ckDue").hidden=!v.started||!t.turnDeadline;el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
       el("ckTurn").textContent=SpadesBoard.turn(v,t.seat);
       const run=SpadesBoard.render(board,v,t.seat,{busy,handSort:cfg.handSort,submit:a=>{
@@ -558,7 +562,7 @@ globalThis.CheckersUI=(()=>{
         row.append(node("strong",p.name),node("small",label));return row;
       }));
       el("ckTurn").textContent=!v.started?outcome(match):match.mode!=="shared"&&v.current===t.seat?"Your turn":v.players[v.current].name+"'s turn";
-      el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!v.started;el("ckRematch").hidden=v.started;
+      el("chDraw").hidden=el("ckCancelMove").hidden=true;
       el("ckDue").hidden=!v.started||!t.turnDeadline;el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
       const dice=highFive()?HighFiveBoard:isFarkle?FarkleBoard:MidnightBoard;
       dice.render(board,v,seat,{id:t.id,version:t.version,busy,canAct,shared:match.mode==="shared",submit:a=>{
@@ -577,7 +581,7 @@ globalThis.CheckersUI=(()=>{
       }));
       el("ckTurn").textContent=!v.started?outcome(match):v.roundPending?"Hand "+v.round+" complete":
         (v.current===t.seat?"Your turn":v.players[v.current].name+"'s turn")+" · Hand "+v.round;
-      el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!v.started;el("ckRematch").hidden=v.started;
+      el("chDraw").hidden=el("ckCancelMove").hidden=true;
       el("ckDue").hidden=!v.started||!t.turnDeadline;el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
       Rummy500Board.render(board,v,t.seat,{id:t.id,version:t.version,busy,handSort:cfg.handSort,submit:a=>{
         if(!busy&&isR500&&match?.table.id===t.id&&match.table.version===t.version)commitMove(a);
@@ -594,7 +598,7 @@ globalThis.CheckersUI=(()=>{
       }));
       const mine=myTurn(),name=g.players[g.current].name;
       el("ckTurn").textContent=!g.started?outcome(match):(match.mode!=="shared"&&mine?"Your turn":name+"'s turn")+(opening?" · Opening roll":"");
-      el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!g.started;el("ckRematch").hidden=g.started;
+      el("chDraw").hidden=el("ckCancelMove").hidden=true;
       el("ckDue").hidden=!g.started||!t.turnDeadline;
       el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
       BackgammonBoard.render({board,match,canMove:!!mine&&!busy,change,send:a=>{
@@ -604,7 +608,7 @@ globalThis.CheckersUI=(()=>{
       return;
     }
     if(isGin){
-      el("chDraw").hidden=el("ckCancelMove").hidden=true;el("ckQuit").hidden=!g.started;el("ckRematch").hidden=g.started;
+      el("chDraw").hidden=el("ckCancelMove").hidden=true;
       el("ckDue").hidden=!g.started||!t.turnDeadline;
       el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
       const run=GinRummyBoard.render(board,online(match)?g:R.view(g,t.seat),t.seat,{id:t.id,busy,handSort:cfg.handSort,submit:a=>{
@@ -632,7 +636,7 @@ globalThis.CheckersUI=(()=>{
     el("chDraw").hidden=!(isChess&&g.claimable&&myTurn());el("chDraw").disabled=busy;
     el("ckDue").hidden=!g.started||!t.turnDeadline;
     el("ckDue").textContent=el("ckDue").hidden?"":"Turn due "+date.format(t.turnDeadline);
-    el("ckCancelMove").hidden=!pick.length;el("ckCancelMove").disabled=busy;el("ckQuit").hidden=!g.started;el("ckRematch").hidden=g.started;
+    el("ckCancelMove").hidden=!pick.length;el("ckCancelMove").disabled=busy;
     if(isFour){
       ConnectFourBoard.render(board,g,position,canMove,column=>{
         if(myTurn()&&!motion&&!busy)commitMove({type:"move",column});
@@ -740,8 +744,16 @@ globalThis.CheckersUI=(()=>{
     });
   }
   if(tableSize)tableSize.onchange=sizeFields;
+  function quitMessage(m) {
+    if(m.mode==="solo")return "This ends your solo game. You can't resume it.";
+    if(isSpades)return "Your team will lose and the other team will win.";
+    const shared=m.mode==="shared",seat=shared?m.game.current:m.table.seat;
+    const others=m.table.players.filter((_,i)=>i!==seat);
+    const outcome=others.length===1?others[0].name+" will win this game.":"The remaining players will share the win.";
+    return shared?m.table.players[seat].name+" will quit. "+outcome:outcome;
+  }
   function ask(type) {
-    if(busy&&match)return;
+    if(busy&&match||type==="quit"&&!match?.game.started)return;
     stopDrag();
     prompt=type;const name=type==="challenge"||type==="shared";
     if(tableSize)tableSize.value="2";for(const field of extraNames)field.value="";sizeFields();
@@ -754,13 +766,12 @@ globalThis.CheckersUI=(()=>{
     el("ckName").placeholder=isSpades?"Computer":"";
     el("ckNameCaption").textContent=isSpades?"Your partner":type==="shared"?"Second player's name":"Opponent's player name";
     el("ckError").textContent="";el("ckPast").replaceChildren();
-    el("ckDialogTitle").textContent={computer:"Play against computer",challenge:"Challenge a friend",shared:"Play on one device",quit:"Resign this game?",history:title+" game history"}[type];
-    el("ckPrompt").textContent=type==="quit"?(match.mode==="shared"?match.game.players[match.game.current].name+" will resign.":match.table.players.length>2?"The remaining players will share the win.":"Your opponent will win this game."):"";
-    if(isSpades&&type==="quit")el("ckPrompt").textContent="Your team will lose this game.";
-    if(type==="quit"&&match.mode==="solo")el("ckPrompt").textContent="This ends your solo game.";
+    el("ckDialogTitle").textContent={computer:"Play against computer",challenge:"Challenge a friend",shared:"Play on one device",quit:"Quit this game?",history:title+" game history"}[type];
+    el("ckPrompt").textContent=type==="quit"?quitMessage(match):"";
     if(isSpades&&type==="challenge")el("ckDialogTitle").textContent="Invite Spades players";
-    el("ckClose").textContent=type==="history"?"Done":"Cancel";el("ckSubmit").hidden=type==="history";
-    el("ckSubmit").textContent={computer:"Start game",challenge:"Send challenge",shared:"Start game",quit:"Resign game"}[type]||"";
+    el("ckClose").textContent=type==="history"?"Done":type==="quit"?"Keep playing":"Cancel";el("ckSubmit").hidden=type==="history";
+    el("ckSubmit").classList.toggle("quit-confirm",type==="quit");
+    el("ckSubmit").textContent={computer:"Start game",challenge:"Send challenge",shared:"Start game",quit:"Quit game"}[type]||"";
     dialog.showModal();if(name)el("ckName").focus();
     if(type==="history")action(async n=>{
       const rows=locals().filter(m=>!m.game.started&&!m.table.resultPending).map(m=>[m.table,m.mode]);
@@ -792,12 +803,23 @@ globalThis.CheckersUI=(()=>{
     }
     else if(type==="quit"){
       const m=match;let result;
-      if(online(m))result=wrapped(await cfg.request("/"+m.table.id+"/quit",{}));
-      else {result=readLocal(m.table.id);if(result.game.started){R.quit(result.game,m.mode==="shared"?result.game.current:m.table.seat);saveLocal(result);}}
+      if(online(m)){
+        el("ckSubmit").disabled=el("ckClose").disabled=true;
+        try{result=wrapped(await cfg.request("/"+m.table.id+"/quit",{}));}
+        finally{el("ckSubmit").disabled=el("ckClose").disabled=false;}
+      }else{
+        result=readLocal(m.table.id);
+        if(!result)throw Error("This saved game is no longer on this device.");
+        // Never resign a different player if another tab passed the device to the next seat.
+        if(result.game.started&&(m.mode!=="shared"||result.table.version===m.table.version)){
+          R.quit(result.game,m.mode==="shared"?m.game.current:m.table.seat);saveLocal(result);
+        }
+      }
       if(current(n)){dialog.close();receive(result);}
     }
   });};
   el("ckClose").onclick=()=>dialog.close();
+  dialog.addEventListener("cancel",e=>{if(el("ckClose").disabled)e.preventDefault();});
   el("ckShelf").onclick=()=>cfg.back();el("ckQr").onclick=()=>cfg.invite();
   el("ckChallenge").onclick=()=>ask("challenge");el("ckShared").onclick=()=>ask("shared");el("ckQuit").onclick=()=>ask("quit");
   el("ckHistory").onclick=()=>ask("history");
