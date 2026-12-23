@@ -76,7 +76,7 @@ let currentDeviceResultId = null;
 let lastOfferedResult = null;
 let finishingResult = false;
 const seenDeviceResults = new Set();
-const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle",wordweave:"Word Weave",highfive:"High Five",wildladder:"7 Jacks"};
+const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle",wordweave:"Babble",highfive:"Yaht Dice",wildladder:"7 Jacks"};
 let shelfOnlineTables = {}, shelfUnavailable = false, shelfListKey = null;
 let nextTurnOffer = null;
 

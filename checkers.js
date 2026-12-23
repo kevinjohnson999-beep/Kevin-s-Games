@@ -18,8 +18,8 @@ globalThis.CheckersUI=(()=>{
     midnight:{rules:()=>MidnightRules,note:"midnightShelfNote",title:"1-4-24",seats:"2 to 4 players"},
     spades:{rules:()=>SpadesRules,note:"spShelfNote",title:"Spades",seats:"Two teams of two"},
     farkle:{rules:()=>FarkleRules,note:"fkShelfNote",title:"Farkle",seats:"2 to 4 players"},
-    wordweave:{rules:()=>WordWeaveRules,note:"wwShelfNote",title:"Word Weave",seats:"2 to 4 players"},
-    highfive:{rules:()=>HighFiveRules,note:"hfShelfNote",title:"High Five",seats:"1 to 4 players"},
+    wordweave:{rules:()=>WordWeaveRules,note:"wwShelfNote",title:"Babble",seats:"2 to 4 players"},
+    highfive:{rules:()=>HighFiveRules,note:"hfShelfNote",title:"Yaht Dice",seats:"1 to 4 players"},
   };
   const rulesFor=kind=>games[kind].rules();
   const highFive=()=>cfg?.kind==="highfive";

@@ -18,7 +18,7 @@ globalThis.HighFiveBoard=(()=>{
   function bonusLabel(m){
     const parts=[];
     if(m.upperBonus)parts.push(m.upperBonus+" upper");
-    if(m.fiveBonus)parts.push(m.fiveBonus+" High Five");
+    if(m.fiveBonus)parts.push(m.fiveBonus+" Yaht Dice");
     if(m.bonus&&!parts.length)parts.push(m.bonus+" row");
     return parts.map(p=>" + "+p+" bonus").join("");
   }
@@ -103,13 +103,13 @@ globalThis.HighFiveBoard=(()=>{
     s.score.textContent=!option?"Score":option.total?"Score +"+option.total:"Take 0";
     const turn=v.turns.at(-1);
     let note=turn?v.players[turn.seat].name+" \u00b7 "+s.rows[turn.index][0]+" +"+turn.total:
-      s.original?"Three positive scores in a row earn +8":"High Five \u00b7 Five of a kind scores 50";
+      s.original?"Three positive scores in a row earn +8":"Yaht Dice \u00b7 Five of a kind scores 50";
     if(!active)note=v.players[viewing].name+" \u00b7 "+v.players[viewing].score+" points";
     else if(option?.bonus||option?.repeat)note=s.rows[pick][0]+": "+option.points+bonusLabel(option);
     else if(option)note=s.rows[pick][1];
     else if(preview[0]?.repeat){
       const target=preview.length===1?s.rows[preview[0].index][0]:"highlighted boxes";
-      note=(preview[0].fiveBonus?"High Five +"+R.repeatAward:"Five of a kind")+" \u00b7 "+target;
+      note=(preview[0].fiveBonus?"Yaht Dice +"+R.repeatAward:"Five of a kind")+" \u00b7 "+target;
     }
     else if(v.rolls)note=v.rolls===3?"Final roll":holds.size+" held \u00b7 "+count+" free";
     s.note.textContent=note;

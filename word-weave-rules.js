@@ -1,5 +1,5 @@
 /*!
-Word Weave: tiny-trie (c) Joe Nudell and word-list (c) Sindre Sorhus.
+Babble: tiny-trie (c) Joe Nudell and word-list (c) Sindre Sorhus.
 MIT License
 
 Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
