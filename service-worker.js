@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = `kevins-games-shell:${scope}:`;
-const cacheName = cachePrefix + "52";
+const cacheName = cachePrefix + "53";
 const shellURLs = new Set([
   "./",
   "./index.html",
@@ -38,6 +38,10 @@ const shellURLs = new Set([
   "./spades-rules.js",
   "./spades.css",
   "./spades-shelf.svg",
+  "./farkle-board.js",
+  "./farkle-rules.js",
+  "./farkle.css",
+  "./farkle-shelf.svg",
   "./icons/gin-shelf.svg",
   "./board-layout.js",
   "./table-rules.js",

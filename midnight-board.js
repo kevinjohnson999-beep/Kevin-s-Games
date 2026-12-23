@@ -362,5 +362,5 @@ globalThis.MidnightBoard = (() => {
     }
     sync(s); restoreFocus(s, key);
   }
-  return {render, reset};
+  return {render, reset, face};
 })();

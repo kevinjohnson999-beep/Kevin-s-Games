@@ -1,0 +1,29 @@
+/*!
+Farkle includes rollFrom and randomDice
+from @johnmorrisdotca/sugoroku 1.2.1, dist/dice.js.
+https://github.com/johnmorrisdotca/sugoroku
+
+MIT License
+
+Copyright (c) 2026 John Morris
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+var FarkleRules=(()=>{var m=Object.defineProperty;var w=Object.getOwnPropertyDescriptor;var M=Object.getOwnPropertyNames;var S=Object.prototype.hasOwnProperty;var C=(t,e)=>{for(var r in e)m(t,r,{get:e[r],enumerable:!0})},I=(t,e,r,n)=>{if(e&&typeof e=="object"||typeof e=="function")for(let o of M(e))!S.call(t,o)&&o!==r&&m(t,o,{get:()=>e[o],enumerable:!(n=w(e,o))||n.enumerable});return t};var F=t=>I(m({},"__esModule",{value:!0}),t);var B={};C(B,{act:()=>D,botMove:()=>q,choices:()=>h,forfeitOverdueTurn:()=>V,newGame:()=>N,quit:()=>O,score:()=>R,view:()=>j});function b(){let t=globalThis.crypto;if(t?.getRandomValues!==void 0){let e=new Uint32Array(1);return()=>{do t.getRandomValues?.(e);while(e[0]>=4294967292);return 1+e[0]%6}}return()=>1+Math.floor(Math.random()*6)}function x(t,e=2){return Array.from({length:e},t)}var y=1e4,a=(t,e)=>{if(!t)throw Error(e)};function R(t){a(Array.isArray(t)&&t.length<=6,"Choose up to six dice.");let e=[0,0,0,0,0,0,0];for(let n of t)a(Number.isInteger(n)&&n>=1&&n<=6,"Invalid die."),e[n]++;if(t.length===6){let n=e.filter(Boolean).sort().join("");if(n==="111111"||n==="222"||n==="24")return 1500;if(n==="33")return 2500}let r=0;for(let n=1;n<=6;n++){let o=e[n];if(o>=4)r+=(o-3)*1e3;else if(o===3)r+=n===1?1e3:n*100;else if(n===1||n===5)r+=o*(n===1?100:50);else if(o)return 0}return r}function h(t){a(Array.isArray(t)&&t.length<=6,"Invalid roll.");let e=[];for(let r=1;r<1<<t.length;r++){let n=[];for(let i=0;i<t.length;i++)r&1<<i&&n.push(i);let o=n.map(i=>t[i]),l=R(o);l&&e.push({indices:n,kept:o,points:l,remaining:t.length-o.length||6})}return e.sort((r,n)=>n.points-r.points||n.remaining-r.remaining)}function N(t){return a(Array.isArray(t)&&t.length>=2&&t.length<=4&&Array.from(t).every(e=>typeof e=="string"&&e.trim()),"Farkle needs two to four players."),{players:t.map(e=>({name:e,score:0})),target:y,current:0,round:1,finalSeat:null,started:!0,phase:"roll",atRisk:0,kept:[],rolled:[],moves:[],turns:[],roundResult:null}}function v(t,e,r,n){t.started=!1,t.phase="finished",t.roundResult={reason:e,winners:r,winner:r.length===1?r[0]:null},n!=null&&(t.roundResult.loser=n)}function T(t,e){let{current:r,round:n,players:o}=t,l=o[r],i=e.bust?0:t.atRisk;l.score+=i,t.turns.push({round:n,seat:r,points:i,lost:e.bust?t.atRisk:0,total:l.score}),t.finalSeat===null&&l.score>=y&&(t.finalSeat=r);let s=(r+1)%o.length;if(t.atRisk=0,t.kept=[],t.rolled=[],s===t.finalSeat){let u=Math.max(...o.map(c=>c.score));v(t,"score",o.flatMap((c,f)=>c.score===u?[f]:[]));return}t.current=s,s===0&&t.round++,t.phase="roll"}function k(t,e){a(Number.isInteger(e)&&e>=0&&e<t.players.length,"Not a seat at this table.")}function D(t,e,r){k(t,e),a(t.started&&e===t.current,"It is not your turn.");let n=r?.type,o=t.phase==="roll";a(o?n==="roll":n==="keep"||n==="bank","Choose a valid action for this roll."),a(Object.keys(r).every(s=>s==="version"||s==="type"||!o&&s==="indices"),"Only dice positions can be submitted.");let l;if(!o){let s=r.indices;a(Array.isArray(s)&&s.length&&s.length<=t.rolled.length&&new Set(s).size===s.length,"Choose distinct dice from the current roll."),l=h(t.rolled).find(u=>u.indices.length===s.length&&u.indices.every(c=>s.includes(c))),a(l,"Each selected die must be part of a scoring combination.")}let i={seat:e,round:t.round,type:n,kept:l?.kept||[],points:l?.points||0,rolled:[]};if(n!=="bank"&&(a(typeof globalThis.crypto?.getRandomValues=="function","Cannot roll dice on this device."),i.rolled=x(b(),l?.remaining||6),i.bust=!h(i.rolled).length),t.atRisk+=i.points,i.total=t.atRisk,t.moves.push(i),n==="bank"||i.bust)return T(t,i);t.phase="keep",t.kept=i.rolled.length===6?[]:t.kept.concat(i.kept),t.rolled=i.rolled}function A(t,e,r){v(t,r,t.players.flatMap((n,o)=>o===e?[]:[o]),e)}function O(t,e){k(t,e),t.started&&(t.quitBy=t.players[e].name,A(t,e,"resigned"))}function V(t,e,r){return!t?.started||!Number.isSafeInteger(e)||e<=0||!Number.isFinite(r)||r<=e?!1:(A(t,t.current,"timeout"),!0)}function j(t,e){return k(t,e),structuredClone(t)}function q(t,e=1){if(a(t.started,"The game is over."),t.phase==="roll")return{type:"roll"};let r=h(t.rolled),n=r[0],o=t.players[t.current].score+t.atRisk+n.points,l=Math.max(...t.players.map(d=>d.score)),i=t.finalSeat!==null,s=o>=y&&o>l,u=i&&o===l&&(t.current+1)%t.players.length===t.finalSeat,c=e>=2?[0,200,300,450,600,900,1400]:[0,150,250,350,400,450,650];if(s||u||!i&&t.atRisk+n.points>=c[n.remaining])return{type:"bank",indices:n.indices};let f=n;if(e>=2){let d=p=>p.points+c[p.remaining]/4;for(let p of r)d(p)>d(f)&&(f=p)}return{type:"keep",indices:f.indices}}return F(B);})();
+if(typeof module==='object' && module.exports) module.exports=FarkleRules;

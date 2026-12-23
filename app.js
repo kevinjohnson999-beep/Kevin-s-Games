@@ -76,7 +76,7 @@ let currentDeviceResultId = null;
 let lastOfferedResult = null;
 let finishingResult = false;
 const seenDeviceResults = new Set();
-const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades"};
+const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle"};
 let shelfOnlineTables = {}, shelfUnavailable = false, shelfListKey = null;
 let nextTurnOffer = null;
 
@@ -527,6 +527,7 @@ function chooseBoardGame(kind,selection=null) {
   if((kind==="backgammon"&&(!globalThis.BackgammonRules||!globalThis.BackgammonBoard)) ||
     (kind==="rummy500"&&(!globalThis.Rummy500Rules||!globalThis.Rummy500Board)) ||
     (kind==="spades"&&(!globalThis.SpadesRules||!globalThis.SpadesBoard)) ||
+    (kind==="farkle"&&(!globalThis.FarkleRules||!globalThis.FarkleBoard||!globalThis.MidnightBoard?.face)) ||
     (kind==="midnight"&&(!globalThis.MidnightRules||!globalThis.MidnightBoard))){
     showLobby();
     els.lobbyNotice.textContent=shelfGameNames[kind]+" hasn't finished downloading. Refresh while online to try again.";
@@ -3235,7 +3236,7 @@ els.stayAtTable.addEventListener("click",dismissNextTurn);
 els.switchTable.addEventListener("click",switchToNextTurn);
 els.nextTurnDialog.addEventListener("cancel",event=>{event.preventDefault();dismissNextTurn();});
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
-for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"],["#chooseR500Btn","rummy500"],["#chooseMidnightBtn","midnight"],["#chooseSpadesBtn","spades"]])
+for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"],["#chooseR500Btn","rummy500"],["#chooseMidnightBtn","midnight"],["#chooseSpadesBtn","spades"],["#chooseFarkleBtn","farkle"]])
   document.querySelector(selector)?.addEventListener("click",()=>chooseBoardGame(kind));
 els.myTurnShelf.addEventListener("toggle",()=>{
   if(els.myTurnShelf.open && shelfVisible()){renderMyTurns();if(club?.user)club.refresh();}
