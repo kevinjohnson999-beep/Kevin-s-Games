@@ -76,7 +76,7 @@ let currentDeviceResultId = null;
 let lastOfferedResult = null;
 let finishingResult = false;
 const seenDeviceResults = new Set();
-const shelfGameNames = {dominoes:"Dominoes",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle",wordweave:"Babble",highfive:"Yaht Dice",wildladder:"7 Jacks"};
+const shelfGameNames = {dominoes:"Dominos",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle",wordweave:"Babble",highfive:"Yaht Dice",wildladder:"7 Jacks"};
 let shelfOnlineTables = {}, shelfUnavailable = false, shelfListKey = null;
 let nextTurnOffer = null;
 
@@ -714,7 +714,7 @@ function showNewGameSetup(computerGame = false) {
   els.playerCredentials.innerHTML = "";
   club?.setup();
   configureOnlineControls();
-  render("Set the table size and start a new Dominoes game.");
+  render(`Set the table size and start a new ${shelfGameNames.dominoes} game.`);
 }
 
 function openComputerMatch() {
@@ -931,7 +931,7 @@ function renderGameHub() {
     setDeadlineWake(next.length?Math.min(...next):null,renderGameHub);
   }
   const focused = document.activeElement?.dataset?.gameKey;
-  els.selectedGameName.textContent = "Dominoes";
+  els.selectedGameName.textContent = shelfGameNames.dominoes;
   els.openGamesList.innerHTML = "";
   els.continueGameBtn.disabled = !games.length;
   els.continueGameBtn.classList.toggle("hidden", games.length !== 1);
@@ -939,7 +939,7 @@ function renderGameHub() {
   if (!games.length) {
     const empty = document.createElement("div");
     empty.className = "open-game empty";
-    empty.innerHTML = "<strong>No open Dominoes games</strong><span>Start a new game when you are ready.</span>";
+    empty.innerHTML = `<strong>No open ${shelfGameNames.dominoes} games</strong><span>Start a new game when you are ready.</span>`;
     els.openGamesList.append(empty);
     return;
   }
@@ -951,7 +951,7 @@ function renderGameHub() {
     row.className = "open-game" + (mine ? " my-turn" : "");
     row.dataset.gameKey = key;
     const title = document.createElement("strong");
-    title.textContent = opponents.join(", ") || "Dominoes table";
+    title.textContent = opponents.join(", ") || `${shelfGameNames.dominoes} table`;
     const detail = document.createElement("span");
     detail.textContent = `Round ${saved.round || 1} · ${saved.players.length} players`+(saved.turnDeadline?" · Due "+formatDeadline(saved.turnDeadline):"");
     const turn = document.createElement("small");
@@ -2629,7 +2629,7 @@ function renderBoard(moves = selectedMoves(tileDrag?.ghost ? tileDrag.tileId : s
       `<path d="M${p.fromX} ${p.fromY}L${p.x} ${p.y}" stroke="#ffe28b" stroke-width="2" stroke-dasharray="3 2"/>`).join("");
     const arriving = tileArrival && scene.tiles.find(t => t.side === tileArrival.side && t.index === tileArrival.index);
     const settled = arriving ? scene.tiles.filter(t => t !== arriving) : scene.tiles;
-    els.boardArt.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Played dominoes"
+    els.boardArt.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Played dominos"
       viewBox="0 0 ${w} ${h}" fill="#19201c">${lines}<g transform="translate(${scene.offsetX} ${scene.offsetY}) scale(${scene.scale})">
       ${settled.map(t => boardTileMarkup(t, scoring)).join("")}${arriving ? boardTileMarkup(arriving, scoring, true) : ""}</g></svg>`;
     animateTileArrival(scene, arriving);
@@ -2804,7 +2804,7 @@ function renderChallenge() {
 
   const challenger = state.challenge.roster[0];
   const next = state.challenge.roster[state.challenge.nextIndex];
-  els.challengeTitle.textContent = `${challenger.name} challenged you to dominoes`;
+  els.challengeTitle.textContent = `${challenger.name} challenged you to ${shelfGameNames.dominoes}`;
   state.challenge.roster.forEach((player, index) => {
     const row = document.createElement("div");
     row.className = "challenge-row";

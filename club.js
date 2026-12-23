@@ -196,7 +196,7 @@ const GamesClub = (() => {
     const focus=list.contains(document.activeElement)?document.activeElement.dataset.focus:null;
     offerPendingResults(pendingResults,(t,visit)=>open(t.id,null,visit));
     list.replaceChildren();els.continueGameBtn.classList.add("hidden");
-    if(!tables.length){const row=document.createElement("p");row.textContent="No open Dominoes games.";list.append(row);return;}
+    if(!tables.length){const row=document.createElement("p");row.textContent=`No open ${shelfGameNames.dominoes} games.`;list.append(row);return;}
     for(const t of [...invites,...tables.filter(t=>!invites.includes(t))]){
       const names=t.players.filter((p,i)=>i!==t.seat).map(p=>p.name).join(", ");
       if(t.status==="pending"){
