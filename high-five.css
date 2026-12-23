@@ -77,7 +77,15 @@
   min-width:0; max-width:58%; min-height:40px; padding:5px 8px; text-overflow:ellipsis;
   border-radius:6px; background:#fff; color:#23493e; border:1px solid #aac3ba; font-weight:650; font-size:.9rem;
 }
-.hf-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 34px; gap:5px; align-items:stretch; }
+.hf-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; align-items:stretch; }
+.hf-original { grid-template-columns:repeat(3,minmax(0,1fr)) 34px; }
+.hf-last { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.hf-totals {
+  display:flex; align-items:center; gap:8px; min-height:34px; padding:4px 9px;
+  font-size:.9rem; color:#27483e; background:#e3eee9; border-radius:5px;
+}
+.hf-totals span:last-child { margin-left:auto; }
+.hf-totals .earned { color:#73460a; background:#ffe198; padding:3px 5px; border-radius:4px; font-weight:700; }
 .hf-cell {
   min-width:0; display:grid; justify-items:center; align-content:center; gap:2px;
   background:white; color:#2d5045; border:1px solid #b6cdc4; border-bottom-width:3px;
@@ -85,6 +93,8 @@
 }
 .hf-cell strong { font-size:1.2rem; line-height:1.05; color:#677774; }
 .hf-cell:disabled { opacity:1; cursor:default; }
+.hf-cell.hf-blocked { color:#61716c; background:#e8edeb; border-color:#c8d1ce; }
+.hf-cell span { overflow-wrap:anywhere; }
 .hf-cell.hf-gain { background:#e5f6ec; border-color:#69a38b; }
 .hf-cell.hf-gain strong { color:#11644c; }
 .hf-cell.hf-used { background:#23564d; color:#e1f3ee; border-color:#164038; }
@@ -114,14 +124,20 @@
   .hf-dice { align-self:center; }
 }
 @container hf-tray (max-width:19rem) {
-  .hf-who h2 { font-size:1.22rem; }
+  .hf-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 4px; }
+  .hf-head strong { grid-area:1 / 2; font-size:.875rem; }
+  .hf-who { display:contents; }
+  .hf-who span { margin-bottom:0; }
+  .hf-who h2 { grid-column:1/-1; font-size:1.125rem; }
   .hf-tray .hf-die { padding-inline:1px; }
   .hf-hold { font-size:.76rem; }
   .hf-note { font-size:.84rem; }
 }
 @container hf-sheet (max-width:21rem) {
-  .hf-cell { font-size:.81rem; min-height:50px; }
-  .hf-row { grid-template-columns:repeat(3,minmax(0,1fr)) 28px; gap:4px; }
+  .hf-cell { font-size:.875rem; min-height:50px; }
+  .hf-row { gap:4px; }
+  .hf-original { grid-template-columns:repeat(3,minmax(0,1fr)) 28px; }
+  .hf-totals { min-height:30px; padding-inline:5px; font-size:.875rem; gap:4px; }
   .hf-bonus { width:27px; height:27px; font-size:.76rem; }
   .hf-card-head h2 { font-size:1.2rem; }
 }
@@ -137,12 +153,12 @@
   .hf-table .ck-players { row-gap:4px; }
   .hf-table .ck-player { padding-block:3px 4px; }
   .hf-layout { gap:6px; }
-  .hf-tray { padding-top:8px; }
+  .hf-tray { padding-block:7px; }
   .hf-head { padding-bottom:4px; }
-  .hf-dice { margin-top:6px; }
-  .hf-tray .hf-die { gap:6px; }
+  .hf-dice { margin-top:4px; }
+  .hf-tray .hf-die { gap:4px; padding-block:2px; }
   .hf-actions { min-height:44px; }
-  .hf-cell { min-height:46px; padding-block:3px; font-size:.82rem; }
+  .hf-cell { min-height:44px; padding-block:2px; line-height:1.1; font-size:.875rem; }
   .hf-cell strong { font-size:1.1rem; }
 }
 @media(orientation:landscape) and (max-height:540px) {
@@ -152,6 +168,7 @@
   .hf-table .ck-player { padding:3px 6px 5px; }
   .hf-tray { padding:10px; }
   .hf-sheet { gap:3px; }
-  .hf-cell { min-height:48px; font-size:.85rem; }
+  .hf-cell { min-height:46px; padding-block:2px; font-size:.875rem; }
+  .hf-totals { min-height:28px; padding-block:2px; }
   .hf-cell strong { font-size:1.05rem; }
 }
