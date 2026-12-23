@@ -49,6 +49,9 @@ globalThis.GameAudio = (() => {
 
   const rate = 24000, tau = 2 * Math.PI;
   const impacts = {
+    sonar: {length:.72,hits:[[0,.8],[.23,.38]],modes:[[1080,.24,.115],[2160,.06,.08]],brush:0},
+    splash: {length:.32,hits:[[.04,.7],[.09,.48],[.14,.23]],modes:[[320,.16,.04],[710,.12,.047]],brush:.34},
+    hull: {length:.42,hits:[[0,1],[.056,.56]],modes:[[110,.46,.075],[208,.24,.05],[715,.13,.07]],brush:0},
     dice: {length:.24, hits:[[0,.55],[.045,.9],[.094,.65],[.16,.45]], modes:[[810,.22,.014],[1680,.17,.009],[2380,.08,.008]], brush:0},
     solitaire: {length:.105, hits:[[.034,.45]], modes:[[540,.13,.016],[1620,.08,.009]], brush:.27},
     // Two hard contacts, a light hollow disc, and a felt slide with a heavier wooden landing.

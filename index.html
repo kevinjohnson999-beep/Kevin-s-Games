@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="./high-five.css" />
     <link rel="stylesheet" href="./wild-ladder.css" />
     <link rel="stylesheet" href="./word-weave.css" />
+    <link rel="stylesheet" href="./fleet-hunt.css" />
   </head>
   <body>
     <section id="authScreen" class="entry-screen" aria-label="Sign in or sign up">
@@ -124,6 +125,10 @@
             <g fill="#f9bf3d"><circle cx="12" cy="44" r="2.9"/><circle cx="20" cy="36" r="2.9"/><circle cx="28" cy="36" r="2.9"/><circle cx="36" cy="44" r="2.9"/></g>
             <g fill="#ff7771"><circle cx="20" cy="44" r="2.9"/><circle cx="28" cy="44" r="2.9"/><circle cx="28" cy="28" r="2.9"/><circle cx="36" cy="36" r="2.9"/></g>
           </svg>
+        </button>
+        <button id="chooseFleetBtn" class="game-tile fh-shelf" type="button">
+          <strong>Fleet Hunt</strong><span id="fhShelfNote">Two players</span>
+          <img src="./fleet-hunt-shelf.svg" width="80" height="64" alt="" />
         </button>
         <button id="chooseSolitaireBtn" class="game-tile sol-shelf-tile" type="button">
           <strong>Solitaire</strong><span id="solShelfNote">Klondike &middot; One player</span>
@@ -306,6 +311,11 @@
           <button id="chDraw" type="button" class="secondary-btn" hidden>Claim draw</button>
           <button id="ckRematch" type="button" class="primary-btn" hidden>Rematch</button>
           <details id="ckLog"><summary>Move history</summary><ol id="ckMoves" reversed></ol></details>
+          <details id="fhRules" hidden><summary>Table rules</summary>
+            <p>Each fleet has four ships, covering 4, 3, 3 and 2 squares. Ships may touch but cannot overlap. Both players deploy in turn, then the first player fires first.</p>
+            <p>Fire once per turn, hit or miss. A cross marks a hit, a ring marks a miss. A ship sinks when all its squares are hit. Sink all four to win.</p>
+            <p>Once per game, sonar counts unhit ship sections in the highlighted nine squares. Scanning is private and you still get to fire. The count drops as you hit those sections.</p>
+          </details>
           <details id="spRules" hidden><summary>Table rules</summary>
             <p>Partners sit opposite each other. Each player bids how many tricks they expect to win. The player left of the dealer bids and leads first.</p>
             <p>Follow suit if you can. The highest spade wins, otherwise the highest card of the suit led wins. Aces are high. The winner leads next. Spades cannot lead until one has been played, unless only spades remain in your hand.</p>
@@ -745,6 +755,8 @@
     <script src="./wild-ladder-board.js"></script>
     <script src="./word-weave-rules.js"></script>
     <script src="./word-weave-board.js"></script>
+    <script src="./fleet-hunt-rules.js"></script>
+    <script src="./fleet-hunt-board.js"></script>
     <script src="./checkers.js"></script>
     <script src="./solitaire-rules.js"></script>
     <script src="./solitaire.js"></script>

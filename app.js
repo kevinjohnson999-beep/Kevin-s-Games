@@ -76,7 +76,7 @@ let currentDeviceResultId = null;
 let lastOfferedResult = null;
 let finishingResult = false;
 const seenDeviceResults = new Set();
-const shelfGameNames = {dominoes:"Dominos",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle",wordweave:"Babble",highfive:"Yaht Dice",wildladder:"7 Jacks"};
+const shelfGameNames = {dominoes:"Dominos",checkers:"Checkers",chess:"Chess",connectfour:"Connect Four",fleethunt:"Fleet Hunt",ginrummy:"Gin Rummy",backgammon:"Backgammon",rummy500:"Rummy 500",midnight:"1-4-24",spades:"Spades",farkle:"Farkle",wordweave:"Babble",highfive:"Yaht Dice",wildladder:"7 Jacks"};
 let shelfOnlineTables = {}, shelfUnavailable = false, shelfListKey = null;
 let nextTurnOffer = null;
 
@@ -535,6 +535,7 @@ function chooseBoardGame(kind,selection=null) {
     (kind==="farkle"&&(!globalThis.FarkleRules||!globalThis.FarkleBoard||!globalThis.MidnightBoard?.face)) ||
     (kind==="highfive"&&(!globalThis.HighFiveRules||!globalThis.HighFiveBoard||!globalThis.MidnightBoard?.face)) ||
     (kind==="wordweave"&&(!globalThis.WordWeaveRules||!globalThis.WordWeaveBoard)) ||
+    (kind==="fleethunt"&&(!globalThis.FleetHuntRules||!globalThis.FleetHuntBoard)) ||
     (kind==="midnight"&&(!globalThis.MidnightRules||!globalThis.MidnightBoard))){
     showLobby();
     els.lobbyNotice.textContent=shelfGameNames[kind]+" hasn't finished downloading. Refresh while online to try again.";
@@ -3263,7 +3264,7 @@ document.querySelector("#nextTurnShelfBtn")?.addEventListener("click",()=>{
 });
 els.nextTurnDialog.addEventListener("cancel",event=>{event.preventDefault();dismissNextTurn();});
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
-for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"],["#chooseR500Btn","rummy500"],["#chooseMidnightBtn","midnight"],["#chooseSpadesBtn","spades"],["#chooseFarkleBtn","farkle"],["#chooseWordWeaveBtn","wordweave"],["#chooseHighFiveBtn","highfive"],["#chooseWildLadderBtn","wildladder"]])
+for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseFleetBtn","fleethunt"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"],["#chooseR500Btn","rummy500"],["#chooseMidnightBtn","midnight"],["#chooseSpadesBtn","spades"],["#chooseFarkleBtn","farkle"],["#chooseWordWeaveBtn","wordweave"],["#chooseHighFiveBtn","highfive"],["#chooseWildLadderBtn","wildladder"]])
   document.querySelector(selector)?.addEventListener("click",()=>chooseBoardGame(kind));
 els.myTurnShelf.addEventListener("toggle",()=>{
   if(els.myTurnShelf.open && shelfVisible()){renderMyTurns();if(club?.user)club.refresh();}
