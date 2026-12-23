@@ -189,7 +189,7 @@
       <header class="sol-header"><div class="sol-head-inner">
         <div><span>Kevin's Games</span><h1>Solitaire</h1></div>
         <div class="game-exits">
-          <button id="solBack" type="button" class="secondary-btn sol-back"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
+          <button id="solBack" type="button" class="secondary-btn sol-back shelf-return"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
           <button id="solQuit" type="button" class="secondary-btn quit-link game-quit" aria-label="Quit game" aria-haspopup="dialog" hidden>Quit<span> game</span></button>
         </div>
       </div></header>
@@ -247,6 +247,7 @@
       <div class="entry-card hub-card">
         <header class="entry-heading">
           <div><span id="selectedGameName">Dominoes</span><h2>Open games</h2></div>
+          <button id="backToShelfBtn" class="secondary-btn shelf-return" type="button"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
           <button id="hubInviteQrBtn" type="button" class="secondary-btn invite-qr-btn" aria-haspopup="dialog" aria-controls="qrOverlay" title="Invite a friend to Kevin's Games">
             <svg width="20" height="20" aria-hidden="true" focusable="false"><use href="#qr-symbol"/></svg>Invite QR
           </button>
@@ -258,7 +259,6 @@
         <button id="computerGameBtn" class="primary-btn">Play against computer</button>
         <button id="startNewGameBtn" class="secondary-btn">Start game with friends</button>
         <button id="gameHistoryBtn" type="button" class="secondary-btn" aria-haspopup="dialog" aria-controls="gameHistoryDialog">Game history</button>
-        <button id="backToShelfBtn" class="secondary-btn">Back to games</button>
       </div>
     </section>
 
@@ -266,6 +266,7 @@
       <div class="entry-card hub-card">
         <header class="entry-heading">
           <div><span id="ckHubName">Checkers</span><h2>Open games</h2></div>
+          <button id="ckShelf" class="secondary-btn shelf-return" type="button"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
           <button id="ckQr" type="button" class="secondary-btn invite-qr-btn" aria-haspopup="dialog" aria-controls="qrOverlay" title="Invite a friend to Kevin's Games">
             <svg width="20" height="20" aria-hidden="true"><use href="#qr-symbol"/></svg>Invite QR
           </button>
@@ -277,7 +278,6 @@
         <button id="ckChallenge" class="secondary-btn" type="button" aria-haspopup="dialog">Challenge a friend</button>
         <button id="ckShared" class="secondary-btn" type="button" aria-haspopup="dialog">Play on one device</button>
         <button id="ckHistory" class="secondary-btn" type="button" aria-haspopup="dialog">Game history</button>
-        <button id="ckShelf" class="secondary-btn" type="button">Back to games</button>
       </div>
     </section>
     <main id="ckTable" class="ck-table hidden" aria-label="Checkers table">
@@ -285,7 +285,9 @@
         <header class="ck-game-head"><div><span>Kevin's Games</span><h1 id="ckTableName">Checkers</h1></div>
           <div class="ch-head-actions game-exits"><button id="chFlip" type="button" class="secondary-btn ch-flip" aria-label="Flip board" title="Flip board" hidden>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg>
-          </button><button id="ckBack" type="button" class="secondary-btn">Open games</button>
+          </button>
+          <button id="ckTableShelf" class="secondary-btn shelf-return" type="button"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
+          <button id="ckBack" type="button" class="secondary-btn">Open games</button>
           <button id="ckQuit" type="button" class="secondary-btn quit-link game-quit" aria-label="Quit game" aria-haspopup="dialog" hidden>Quit<span> game</span></button>
           </div></header>
         <div id="ckPlayers" class="ck-players"></div>
@@ -388,6 +390,7 @@
           <div class="section-title">
             <span>Game</span>
             <strong>Dominoes</strong>
+            <button id="setupShelfBtn" class="secondary-btn shelf-return" type="button" data-domino-shelf><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
           </div>
           <label>
             Players
@@ -441,6 +444,7 @@
             <strong id="roomCode">LOCAL-742</strong>
           </div>
           <div id="playersList" class="players-list"></div>
+          <button id="dominoShelfBtn" class="secondary-btn shelf-return" type="button" data-domino-shelf><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
           <button id="tableDetailsBtn" class="secondary-btn" type="button" aria-label="Table details" aria-haspopup="dialog" aria-controls="tableDialog" title="Table details">Table</button>
           <button id="leaveComputerBtn" class="secondary-btn">Save and leave</button>
           <button id="dominoQuitBtn" type="button" class="secondary-btn quit-link game-quit" aria-label="Quit game" aria-haspopup="dialog" hidden>Quit<span> game</span></button>
@@ -563,6 +567,7 @@
           </details>
         </div>
         <div id="tableRoomSlot"></div>
+        <button id="detailsShelfBtn" class="secondary-btn shelf-return" type="button" data-domino-shelf><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
         <div class="dialog-actions">
           <button id="tableLeaveBtn" type="button" class="secondary-btn">Save and leave</button>
           <button id="tableQuitBtn" type="button" class="secondary-btn quit-link" aria-haspopup="dialog">Quit game</button>
@@ -579,6 +584,7 @@
           <button id="stayAtTable" class="secondary-btn" type="button" autofocus>Stay here</button>
           <button id="switchTable" class="primary-btn" type="button">Switch game</button>
         </div>
+        <button id="nextTurnShelfBtn" class="secondary-btn shelf-return" type="button"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
       </section>
     </dialog>
     <dialog id="quitDialog" class="table-dialog" aria-labelledby="quitTitle" aria-describedby="quitDescription">
@@ -603,6 +609,7 @@
         </label>
         <div id="handoffError" class="form-error" role="status" aria-live="polite"></div>
         <button id="revealBtn" class="primary-btn">Reveal hand</button>
+        <button id="handoffShelfBtn" class="secondary-btn shelf-return" type="button" data-domino-shelf><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
         <button id="handoffQuitBtn" class="text-command quit-link" type="button" aria-haspopup="dialog">Quit game</button>
       </div>
     </div>
@@ -616,6 +623,7 @@
           <button id="declineChallengeBtn" class="secondary-btn">Decline</button>
           <button id="acceptChallengeBtn" class="primary-btn">Accept challenge</button>
         </div>
+        <button id="challengeShelfBtn" class="secondary-btn shelf-return" type="button" data-domino-shelf><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
       </div>
     </div>
 
@@ -623,6 +631,7 @@
       <div class="result-content">
         <div class="sound-toolbar"><p id="resultRound" class="result-round">Table complete</p>
           <label class="sound-setting"><input type="checkbox" role="switch" data-game-sound checked>Sound</label></div>
+        <button id="resultShelfBtn" class="secondary-btn shelf-return" type="button"><svg aria-hidden="true"><use href="#sol-grid"/></svg>Game shelf</button>
         <h2 id="rematchTitle" tabindex="-1" autofocus>Play again?</h2>
         <p id="timeoutReason" class="result-score" hidden></p>
         <section id="finalScores" hidden>

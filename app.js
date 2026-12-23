@@ -224,6 +224,7 @@ const els = {
   resultScore: document.querySelector("#resultScore"),
   resultHands: document.querySelector("#resultHands"),
   newSetupBtn: document.querySelector("#newSetupBtn"),
+  resultShelfBtn: document.querySelector("#resultShelfBtn"),
   rematchBtn: document.querySelector("#rematchBtn"),
   qrOverlay: document.querySelector("#qrOverlay"),
   qrKicker: document.querySelector("#qrKicker"),
@@ -469,6 +470,7 @@ function showLobby() {
   els.lobbyNotice.textContent = "";
   if (state.sessionPlayer) globalThis.SolitaireUI?.shelf(solitaireOptions());
   renderLobby();
+  window.scrollTo(0,0);
   if (club?.user) club.refresh();
   else watchSavedRooms(renderMyTurns,els.lobbyNotice);
 }
@@ -521,6 +523,7 @@ function chooseSolitaire() {
   els.gameHub.classList.add("hidden");
   els.appShell.classList.add("hidden");
   SolitaireUI.open(solitaireOptions());
+  window.scrollTo(0,0);
 }
 
 function chooseBoardGame(kind,selection=null) {
@@ -995,6 +998,7 @@ async function readClockRoom(code) {
 
 function openGameList() {
   stopHubUpdates();
+  window.scrollTo(0,0);
   els.hubStatus.textContent = "";
   renderGameHub();
   if (club?.user) return club.refresh();
@@ -1850,6 +1854,17 @@ function resetToSetup() {
   clearTable();
   els.gameHub.classList.remove("hidden");
   openGameList();
+}
+
+function dominoToShelf() {
+  if (state.started && saveCurrentGame() === false) {
+    window.alert("This game couldn't be saved. Please try again before leaving.");
+    return;
+  }
+  // Invalidate pending requests from setup or Open games, even before a table is active.
+  if (club?.user && !club.match) club.leave();
+  clearTable();
+  showLobby();
 }
 
 function requestQuitGame() {
@@ -2821,24 +2836,26 @@ function acknowledgeDominoResult() {
   return true;
 }
 
-async function finishResult(replay=false) {
+async function finishResult(replay=false,leave=resetToSetup) {
   if(!els.rematchOverlay.open || finishingResult)return;
-  if(state.started) {if(!replay)resetToSetup();return;}
+  if(state.started) {if(!replay)leave();return;}
   if(!state.rematchAvailable && !state.quitBy || replay && (state.quitBy||archiveRematchBlocked()))return;
   dismissNextTurn();
   finishingResult=true;
   els.newSetupBtn.disabled=els.rematchBtn.disabled=true;
+  if(els.resultShelfBtn)els.resultShelfBtn.disabled=true;
   els.finalReviewError.hidden=true;
   try {
     const acknowledged=acknowledgeDominoResult();
     if(acknowledged!==true && !await acknowledged)return;
     els.rematchBtn.disabled=false;
     if(replay)await startRematch();
-    else resetToSetup();
+    else leave();
   } catch(error) {
     els.finalReviewError.textContent=error.message;els.finalReviewError.hidden=false;
   } finally {
     finishingResult=false;els.newSetupBtn.disabled=els.rematchBtn.disabled=false;
+    if(els.resultShelfBtn)els.resultShelfBtn.disabled=false;
   }
 }
 
@@ -3238,6 +3255,11 @@ els.chooseDominoesBtn.addEventListener("click", chooseDominoes);
 document.querySelector("#chooseSolitaireBtn")?.addEventListener("click",chooseSolitaire);
 els.stayAtTable.addEventListener("click",dismissNextTurn);
 els.switchTable.addEventListener("click",switchToNextTurn);
+document.querySelector("#nextTurnShelfBtn")?.addEventListener("click",()=>{
+  if (!els.nextTurnDialog.open || !nextTurnOffer) return;
+  if (nextTurnOffer.source.kind==="dominoes") dominoToShelf();
+  else showLobby();
+});
 els.nextTurnDialog.addEventListener("cancel",event=>{event.preventDefault();dismissNextTurn();});
 els.showAppQrBtn.addEventListener("click", showAppQRCode);
 for(const [selector,kind] of [["#chooseCheckersBtn","checkers"],["#chooseChessBtn","chess"],["#chooseFourBtn","connectfour"],["#chooseGinBtn","ginrummy"],["#chooseBackgammonBtn","backgammon"],["#chooseR500Btn","rummy500"],["#chooseMidnightBtn","midnight"],["#chooseSpadesBtn","spades"],["#chooseFarkleBtn","farkle"],["#chooseWordWeaveBtn","wordweave"],["#chooseHighFiveBtn","highfive"]])
@@ -3279,7 +3301,8 @@ els.quitDialog.addEventListener("close", () => {
   renderRematch();
   if (isComputerTurn() && computerTimer === null) computerTimer = window.setTimeout(takeComputerTurn, 650);
 });
-els.backToShelfBtn.addEventListener("click", showLobby);
+els.backToShelfBtn.addEventListener("click", dominoToShelf);
+for (const button of document.querySelectorAll("[data-domino-shelf]")) button.addEventListener("click",dominoToShelf);
 els.gameHistoryBtn.addEventListener("click",showGameHistory);
 els.gameHistoryDialog.addEventListener("close",()=>{
   if(state.gameChosen && !els.gameHub.classList.contains("hidden"))renderGameHub();
@@ -3370,6 +3393,7 @@ els.acceptChallengeBtn.addEventListener("click", acceptChallenge);
 els.declineChallengeBtn.addEventListener("click", declineChallenge);
 els.rematchBtn.addEventListener("click", () => finishResult(true));
 els.newSetupBtn.addEventListener("click", () => finishResult());
+els.resultShelfBtn?.addEventListener("click", () => finishResult(false,dominoToShelf));
 
 els.handoffPassword.addEventListener("keydown", (event) => {
   if (event.key === "Enter") els.revealBtn.click();

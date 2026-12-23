@@ -116,6 +116,15 @@ button:disabled {
   color: var(--green-dark);
 }
 
+.hub-card .entry-heading { grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; }
+.hub-card .entry-heading button { padding-inline: 10px; font-size: .9rem; }
+@media (max-width: 435px) {
+  .hub-card .entry-heading { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .hub-card .entry-heading > div { grid-column: 1 / -1; }
+  .hub-card .entry-heading button { padding-inline: 4px; }
+  .setup-panel .section-title > span { display: none; }
+}
+
 .entry-card .toggle-row {
   min-height: 44px;
   margin: 6px 0;
@@ -1244,6 +1253,19 @@ input[type="email"] {
 .next-turn-slot:empty { display: none; }
 .next-turn-slot .next-turn-prompt { margin-block: 12px; padding: 12px 0; border-block: 1px solid var(--line); }
 button.quit-link { color: #8d352d; }
+.shelf-return {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 11px; border-color: var(--green-dark);
+  background: var(--green); color: white; font-weight: 750; line-height: 1.15;
+}
+.shelf-return svg {
+  width: 18px; height: 18px; flex: none; fill: none;
+  stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round;
+}
+.shelf-return:hover, .shelf-return:focus-visible { background: var(--green-dark); }
+.handoff-card .shelf-return { width: 100%; margin-top: 10px; }
+.result-content .shelf-return { margin: 2px 0 8px; }
+.next-turn-slot .shelf-return { display: none; }
 .ck-game-head, .sol-head-inner { container: game-head / inline-size; flex-wrap: wrap; }
 .game-exits { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .game-exits button { white-space: nowrap; }
@@ -1255,8 +1277,12 @@ button.quit-link { color: #8d352d; }
   container: roster / inline-size;
 }
 .players-panel .section-title, .players-panel .players-list, #leaveComputerBtn { grid-column: 1 / -1; }
+#dominoShelfBtn {
+  grid-column: 1 / -1; grid-row: 2; margin-bottom: 6px;
+  font-size: .875rem; padding-inline: 5px;
+}
 .app-shell:not(.setup-only) :is(#tableDetailsBtn, #dominoQuitBtn) {
-  display: block; grid-row: 2; min-width: 44px; padding: 0 4px; margin: 0 0 10px; font-size: .875rem;
+  display: block; grid-row: 3; min-width: 44px; padding: 0 4px; margin: 0 0 10px; font-size: .875rem;
 }
 @container roster (max-width: 31rem) {
   #dominoQuitBtn span { display: none; }
@@ -1266,15 +1292,24 @@ button.quit-link { color: #8d352d; }
   .players-list .player-row { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 3px; }
   .players-list strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
-@container game-head (max-width: 28rem) {
+@container game-head (max-width: 37rem) {
   .game-exits button:not(.ch-flip) { padding-inline: 9px; font-size: .9rem; }
-}
-@container game-head (max-width: 24rem) {
   .game-exits .game-quit span { display: none; }
   .game-exits.ch-head-actions { gap: 5px; }
+}
+@container game-head (max-width: 29rem) {
+  #ckTable .ck-game-head #ckBack, #ckTableShelf {
+    width: 4.4rem; padding: 0 4px; white-space: normal;
+    line-height: 1.15; min-height: 44px;
+  }
+  #ckTableShelf svg { display: none; }
   #ckTableName { font-size: 1.38rem; }
 }
-@container game-head (max-width: 20.5rem) {
+@container game-head (max-width: 22.5rem) {
+  #ckTable .ck-game-head #ckBack, #ckTableShelf {
+    width: 3.55rem; padding-inline: 2px; font-size: .825rem;
+  }
+  .chess-table .ck-game-head > div:first-child span { display: none; }
   .game-exits button:not(.ch-flip) { padding-inline: 6px; font-size: .85rem; }
   .game-exits .sol-back svg { display: none; }
   #ckTableName { font-size: 1.17rem; }
@@ -1352,6 +1387,13 @@ button.quit-link { color: #8d352d; }
     align-items: center;
     gap: 4px;
     padding: 3px 4px;
+  }
+  #dominoShelfBtn { margin: 0; flex: none; padding-inline: 8px; }
+  @container roster (max-width: 31rem) {
+    #dominoShelfBtn { width: 3.8rem; padding-inline: 2px; }
+    #dominoShelfBtn svg { display: none; }
+    .players-list:has(> :nth-child(3)) .player-meta { display: none; }
+    .players-list:has(> :nth-child(4)) :is(.player-row,.score-pill) { padding-inline: 1px; }
   }
 
   .players-list {

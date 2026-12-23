@@ -154,7 +154,7 @@ globalThis.CheckersUI=(()=>{
     el("ckChallenge").textContent=isSpades?"Play with friends":"Challenge a friend";
     el("ckComputer").textContent=isSpades?"Play with computers":"Play against computer";
     if(el("hfSolo"))el("hfSolo").hidden=!highFive();
-    el("ckHubStatus").textContent="";loadList();schedule();
+    el("ckHubStatus").textContent="";loadList();schedule();window.scrollTo(0,0);
   }
   function open(options,selection=null){
     hide();cfg=options;isChess=options.kind==="chess";isFour=options.kind==="connectfour";isGin=options.kind==="ginrummy";isBackgammon=options.kind==="backgammon";
@@ -197,7 +197,7 @@ globalThis.CheckersUI=(()=>{
     clearView();match=m;table.classList.remove("hidden");el("ckLog").open=false;
     const opening=isGin&&m.game.started&&!m.game.moves.length&&(newDeal||online(m)&&!viewedGinOpenings.has(m.table.id));
     if(opening&&online(m))viewedGinOpenings.add(m.table.id);
-    status("");paintBoard(opening||(isR500||isSpades)&&newDeal?{deal:true}:null);schedule();
+    status("");paintBoard(opening||(isR500||isSpades)&&newDeal?{deal:true}:null);schedule();window.scrollTo(0,0);
   }
   async function openTable(id,mode,n,fromShelf=false) {
     const m=mode==="online"?wrapped(await cfg.request("/"+id)):readLocal(id);
@@ -838,7 +838,16 @@ globalThis.CheckersUI=(()=>{
   };
   el("chFlip").onclick=()=>{if(!isChess||!match||promotion||busy)return;stopDrag();stopMotion();flipped=!flipped;paintBoard();};
   el("chDraw").onclick=()=>{if(isChess&&!motion&&myTurn()&&match.game.claimable)commitMove({type:"claim"});};
-  el("ckBack").onclick=()=>action(async n=>{await seen(match);if(current(n)){remote=[];pending=[];showHub();}});
+  function leaveBoard(toShelf){
+    return action(async n=>{
+      await seen(match);
+      if(!current(n))return;
+      if(toShelf){cfg.back();return;}
+      remote=[];pending=[];showHub();
+    });
+  }
+  el("ckBack").onclick=()=>leaveBoard(false);
+  el("ckTableShelf")?.addEventListener("click",()=>leaveBoard(true));
   el("ckCancelMove").onclick=()=>{if(!busy&&!motion){pick=[];paintBoard();}};
   el("ckRematch").onclick=()=>action(async n=>{
     const m=match,others=opponents(m.table);await seen(m);if(!current(n))return;
