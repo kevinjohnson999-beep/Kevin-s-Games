@@ -24,6 +24,7 @@
     <link rel="stylesheet" href="./spades.css" />
     <link rel="stylesheet" href="./farkle.css" />
     <link rel="stylesheet" href="./high-five.css" />
+    <link rel="stylesheet" href="./wild-ladder.css" />
     <link rel="stylesheet" href="./word-weave.css" />
   </head>
   <body>
@@ -141,6 +142,10 @@
         <button id="chooseR500Btn" class="game-tile r500-shelf-tile" type="button">
           <strong>Rummy 500</strong><span id="r500ShelfNote">2 to 4 players</span>
           <img class="r500-mini" src="./icons/rummy500-shelf.svg" width="70" height="60" alt="" />
+        </button>
+        <button id="chooseWildLadderBtn" class="game-tile wl-shelf" type="button">
+          <strong>Wild Ladder</strong><span id="wlShelfNote">2 to 4 players</span>
+          <img src="./wild-ladder-shelf.svg" width="80" height="64" alt="" />
         </button>
         <button id="chooseMidnightBtn" class="game-tile midnight-shelf-tile" type="button">
           <strong>1-4-24</strong><span id="midnightShelfNote">2 to 4 players</span>
@@ -334,6 +339,13 @@
             <p>Roll six dice. After each roll, keep at least one and roll the rest. Once kept, a die stays put. Keeping all your remaining dice ends your turn.</p>
             <p>You need a 1 and a 4 to qualify. Set one of each aside and add the other four dice: four sixes give a perfect 24. Without both qualifying dice, your score is zero.</p>
             <p>Everyone takes a turn. The highest score wins. A tie for first means a new round for just the tied players. If everyone scores zero, everyone in that round rolls again.</p>
+          </details>
+          <details id="wlRules" hidden><summary>Table rules</summary>
+            <p>Lowest score wins. Seven hands grow from three cards to nine. Threes start wild. After each deal the player with the highest total chooses between two new wild ranks. Ties go in play order, starting with the new leader.</p>
+            <p>Draw from the stock or take the top discard, then discard one card. A card taken from the discard pile must stay in your hand for that turn.</p>
+            <p>A set is three or four of one rank. A run is at least three consecutive cards of one suit, with aces low. Each group can use one gold wild in place of a missing card. Each card counts once.</p>
+            <p>Discard down to a fully grouped hand to go out. Everyone else gets one last turn. An empty stock or eight turns per player ends the hand after the discard, even during last turns.</p>
+            <p>Your best groups score zero. Unmatched cards cost their number, aces 1, face cards 10 and wilds 15. A tied low score shares the win.</p>
           </details>
           <details id="r500Rules" hidden><summary>Table rules</summary>
             <p>Everyone starts with seven cards. Draw from the stock or take a face-up discard and every card above it. To take a buried card, play it immediately. A top discard taken alone cannot be discarded again on that turn.</p>
@@ -729,6 +741,8 @@
     <script src="./farkle-board.js"></script>
     <script src="./high-five-rules.js"></script>
     <script src="./high-five-board.js"></script>
+    <script src="./wild-ladder-rules.js"></script>
+    <script src="./wild-ladder-board.js"></script>
     <script src="./word-weave-rules.js"></script>
     <script src="./word-weave-board.js"></script>
     <script src="./checkers.js"></script>
