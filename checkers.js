@@ -14,7 +14,7 @@ globalThis.CheckersUI=(()=>{
     ginrummy:{rules:()=>GinRummyRules,note:"ginShelfNote",title:"Gin Rummy"},
     backgammon:{rules:()=>BackgammonRules,note:"bgShelfNote",title:"Backgammon"},
     rummy500:{rules:()=>Rummy500Rules,note:"r500ShelfNote",title:"Rummy 500",seats:"2 to 4 players"},
-    wildladder:{rules:()=>WildLadderRules,note:"wlShelfNote",title:"Wild Ladder",seats:"2 to 4 players"},
+    wildladder:{rules:()=>WildLadderRules,note:"wlShelfNote",title:"7 Jacks",seats:"2 to 4 players"},
     midnight:{rules:()=>MidnightRules,note:"midnightShelfNote",title:"1-4-24",seats:"2 to 4 players"},
     spades:{rules:()=>SpadesRules,note:"spShelfNote",title:"Spades",seats:"Two teams of two"},
     farkle:{rules:()=>FarkleRules,note:"fkShelfNote",title:"Farkle",seats:"2 to 4 players"},
